@@ -511,7 +511,7 @@ pub fn run_checks_and_persist(
         })
         .collect();
 
-    let filtered_registrations: Vec<crate::org::DomainRegistrationRecord> = records
+    let filtered_registrations: Vec<crate::domain::DomainRegistrationRecord> = records
         .domain_registrations
         .into_iter()
         .filter(|rec| {
@@ -795,7 +795,7 @@ pub fn check_inventory(
         })
         .collect();
 
-    let filtered_registrations: Vec<crate::org::DomainRegistrationRecord> = records
+    let filtered_registrations: Vec<crate::domain::DomainRegistrationRecord> = records
         .domain_registrations
         .into_iter()
         .filter(|rec| {

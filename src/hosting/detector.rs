@@ -10,8 +10,8 @@ use crate::app::probe::{
     AsnObservation, Confidence, DetectionMethod, DnsObservation, HostingObservation,
     HttpObservation,
 };
+use crate::domain::DomainRegistrationRecord;
 use crate::inventory::ItemType;
-use crate::org::DomainRegistrationRecord;
 use crate::storage::{StorageEngine, StorageEngineExt};
 use chrono::Utc;
 use serde::{Deserialize, Serialize};

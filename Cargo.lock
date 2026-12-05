@@ -187,7 +187,6 @@ dependencies = [
  "crossterm",
  "csv",
  "ctrlc",
- "isocountry",
  "nix 0.32.0",
  "parquet",
  "ratatui",
@@ -911,16 +910,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.117",
-]
-
-[[package]]
-name = "isocountry"
-version = "0.3.2"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1ea1dc4bf0fb4904ba83ffdb98af3d9c325274e92e6e295e4151e86c96363e04"
-dependencies = [
- "serde",
- "thiserror 1.0.69",
 ]
 
 [[package]]

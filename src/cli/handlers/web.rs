@@ -404,19 +404,16 @@ fn get_project_context(
     asset_name: &str,
     records: &crate::storage::reader::Records,
 ) -> Option<ExportedProject> {
-    records
-        .asset_assignments
-        .iter()
-        .find(|a| a.host == asset_name && !a.unassigned)
-        .and_then(|assignment| {
-            records
-                .projects
-                .iter()
-                .find(|p| p.id == assignment.project)
-                .map(|project| ExportedProject {
-                    name: project.name.clone(),
-                    company_id: format!("{:?}", project.company),
-                })
+    let norm = crate::domain::normalize::normalize_fqdn(asset_name);
+    let meta = crate::domain::project_asset_metadata(&records.asset_metadata);
+    meta.get(&norm)
+        .and_then(|m| m.owner.as_ref())
+        .map(|owner| ExportedProject {
+            name: owner.clone(),
+            company_id: meta
+                .get(&norm)
+                .and_then(|m| m.note.clone())
+                .unwrap_or_default(),
         })
 }
 

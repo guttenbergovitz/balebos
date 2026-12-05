@@ -54,6 +54,28 @@ pub trait StorageEngine: Send + Sync {
     fn save_string_batch(&self, json_lines: &[String]) -> Result<()>;
     fn read_all_records(&self) -> Result<crate::storage::reader::Records>;
 
+    /// Read only records matching the given `record_type` discriminators,
+    /// using storage indexes when available. Falls back to `read_all_records`
+    /// for storage engines that do not support selective queries.
+    fn read_records_by_types(
+        &self,
+        _record_types: &[&str],
+    ) -> Result<crate::storage::reader::Records> {
+        self.read_all_records()
+    }
+
+    /// Return per-`record_type` counts and the quarantined record count
+    /// without deserialising every stored payload when the engine supports it.
+    fn record_counts(&self) -> Result<(std::collections::BTreeMap<String, usize>, usize)> {
+        let records = self.read_all_records()?;
+        let mut counts = std::collections::BTreeMap::new();
+        counts.insert("items".to_string(), records.items.len());
+        counts.insert("dns_record".to_string(), records.dns_observations.len());
+        counts.insert("http_check".to_string(), records.http_observations.len());
+        counts.insert("finding".to_string(), records.findings.len());
+        Ok((counts, records.skipped.len()))
+    }
+
     /// Flush any buffered records to persistent storage.
     fn flush(&self) -> Result<()> {
         Ok(())

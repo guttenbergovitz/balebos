@@ -25,6 +25,7 @@ pub enum ZoneFormat {
     Bind,
     Cloudflare,
     Route53,
+    Terraform,
 }
 
 impl ZoneFormat {
@@ -33,6 +34,7 @@ impl ZoneFormat {
             "bind" | "zone" => Some(Self::Bind),
             "cloudflare" | "cf" => Some(Self::Cloudflare),
             "route53" | "r53" | "aws" => Some(Self::Route53),
+            "terraform" | "tfstate" | "tf" => Some(Self::Terraform),
             _ => None,
         }
     }
@@ -42,6 +44,7 @@ impl ZoneFormat {
             Self::Bind => "bind",
             Self::Cloudflare => "cloudflare",
             Self::Route53 => "route53",
+            Self::Terraform => "terraform",
         }
     }
 }
@@ -321,6 +324,211 @@ pub fn parse_route53_json(content: &str) -> Result<ParsedZone> {
     })
 }
 
+/// Parse a Terraform v4 `terraform.tfstate` JSON file, extracting declared DNS
+/// records and CDN aliases from common AWS, Cloudflare, GCP, Azure, DigitalOcean
+/// and Hetzner provider resource types.
+pub fn parse_terraform_state(content: &str) -> Result<ParsedZone> {
+    let root: serde_json::Value = serde_json::from_str(content)
+        .map_err(|e| parse_err(format!("invalid Terraform state JSON: {e}")))?;
+
+    let resources = root
+        .get("resources")
+        .and_then(serde_json::Value::as_array)
+        .ok_or_else(|| parse_err("Terraform state JSON missing top-level 'resources' array"))?;
+
+    let mut records = Vec::new();
+    for res in resources {
+        let Some(res_type) = res.get("type").and_then(serde_json::Value::as_str) else {
+            continue;
+        };
+        let Some(instances) = res.get("instances").and_then(serde_json::Value::as_array) else {
+            continue;
+        };
+
+        for inst in instances {
+            let Some(attrs) = inst
+                .get("attributes")
+                .and_then(serde_json::Value::as_object)
+            else {
+                continue;
+            };
+            extract_terraform_resource(res_type, attrs, &mut records);
+        }
+    }
+
+    Ok(ParsedZone {
+        format: ZoneFormat::Terraform,
+        records,
+        skipped_lines: 0,
+    })
+}
+
+fn attr_str<'a>(
+    attrs: &'a serde_json::Map<String, serde_json::Value>,
+    key: &str,
+) -> Option<&'a str> {
+    attrs
+        .get(key)
+        .and_then(serde_json::Value::as_str)
+        .filter(|s| !s.trim().is_empty())
+}
+
+fn attr_str_vec(attrs: &serde_json::Map<String, serde_json::Value>, key: &str) -> Vec<String> {
+    attrs
+        .get(key)
+        .and_then(serde_json::Value::as_array)
+        .map(|arr| {
+            arr.iter()
+                .filter_map(serde_json::Value::as_str)
+                .map(|s| s.trim().trim_matches('"').to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+fn extract_terraform_resource(
+    res_type: &str,
+    attrs: &serde_json::Map<String, serde_json::Value>,
+    out: &mut Vec<DeclaredRecord>,
+) {
+    match res_type {
+        "aws_route53_record" => {
+            let Some(raw_name) = attr_str(attrs, "fqdn").or_else(|| attr_str(attrs, "name")) else {
+                return;
+            };
+            let name = normalize_fqdn(raw_name);
+            if name.is_empty() {
+                return;
+            }
+            if let Some(aliases) = attrs.get("alias").and_then(serde_json::Value::as_array) {
+                if !aliases.is_empty() {
+                    for alias in aliases {
+                        if let Some(target) = alias.get("name").and_then(serde_json::Value::as_str)
+                        {
+                            out.push(DeclaredRecord {
+                                name: name.clone(),
+                                record_type: "ALIAS".to_string(),
+                                value: normalize_fqdn(target),
+                            });
+                        }
+                    }
+                    return;
+                }
+            }
+            let rtype = attr_str(attrs, "type").unwrap_or("A").to_ascii_uppercase();
+            for val in attr_str_vec(attrs, "records") {
+                let value = if rtype == "CNAME" || rtype == "NS" {
+                    normalize_fqdn(&val)
+                } else {
+                    val
+                };
+                out.push(DeclaredRecord {
+                    name: name.clone(),
+                    record_type: rtype.clone(),
+                    value,
+                });
+            }
+        }
+        "cloudflare_record"
+        | "cloudflare_dns_record"
+        | "digitalocean_record"
+        | "hetznerdns_record" => {
+            let Some(raw_name) = attr_str(attrs, "hostname")
+                .or_else(|| attr_str(attrs, "fqdn"))
+                .or_else(|| attr_str(attrs, "name"))
+            else {
+                return;
+            };
+            let name = normalize_fqdn(raw_name);
+            let rtype = attr_str(attrs, "type").unwrap_or("A").to_ascii_uppercase();
+            let Some(raw_val) = attr_str(attrs, "content").or_else(|| attr_str(attrs, "value"))
+            else {
+                return;
+            };
+            let value = if rtype == "CNAME" {
+                normalize_fqdn(raw_val)
+            } else {
+                raw_val.trim().to_string()
+            };
+            if !name.is_empty() {
+                out.push(DeclaredRecord {
+                    name,
+                    record_type: rtype,
+                    value,
+                });
+            }
+        }
+        "google_dns_record_set" => {
+            let Some(raw_name) = attr_str(attrs, "name") else {
+                return;
+            };
+            let name = normalize_fqdn(raw_name);
+            let rtype = attr_str(attrs, "type").unwrap_or("A").to_ascii_uppercase();
+            for val in attr_str_vec(attrs, "rrdatas") {
+                let value = if rtype == "CNAME" || rtype == "NS" {
+                    normalize_fqdn(&val)
+                } else {
+                    val
+                };
+                out.push(DeclaredRecord {
+                    name: name.clone(),
+                    record_type: rtype.clone(),
+                    value,
+                });
+            }
+        }
+        "azurerm_dns_a_record" | "azurerm_dns_aaaa_record" => {
+            let Some(raw_name) = attr_str(attrs, "fqdn").or_else(|| attr_str(attrs, "name")) else {
+                return;
+            };
+            let name = normalize_fqdn(raw_name);
+            let rtype = if res_type == "azurerm_dns_aaaa_record" {
+                "AAAA"
+            } else {
+                "A"
+            };
+            for val in attr_str_vec(attrs, "records") {
+                out.push(DeclaredRecord {
+                    name: name.clone(),
+                    record_type: rtype.to_string(),
+                    value: val,
+                });
+            }
+        }
+        "azurerm_dns_cname_record" | "dns_cname_record" => {
+            let Some(raw_name) = attr_str(attrs, "fqdn").or_else(|| attr_str(attrs, "name")) else {
+                return;
+            };
+            let Some(raw_target) = attr_str(attrs, "record").or_else(|| attr_str(attrs, "cname"))
+            else {
+                return;
+            };
+            out.push(DeclaredRecord {
+                name: normalize_fqdn(raw_name),
+                record_type: "CNAME".to_string(),
+                value: normalize_fqdn(raw_target),
+            });
+        }
+        "aws_cloudfront_distribution" => {
+            let target = attr_str(attrs, "domain_name")
+                .map(normalize_fqdn)
+                .unwrap_or_default();
+            for alias in attr_str_vec(attrs, "aliases") {
+                let name = normalize_fqdn(&alias);
+                if !name.is_empty() {
+                    out.push(DeclaredRecord {
+                        name,
+                        record_type: "ALIAS".to_string(),
+                        value: target.clone(),
+                    });
+                }
+            }
+        }
+        _ => {}
+    }
+}
+
 /// Parse a zone file in the requested format.
 pub fn parse_zone(
     format: ZoneFormat,
@@ -331,6 +539,7 @@ pub fn parse_zone(
         ZoneFormat::Bind => Ok(parse_bind_zone(content, default_origin)),
         ZoneFormat::Cloudflare => parse_cloudflare_json(content),
         ZoneFormat::Route53 => parse_route53_json(content),
+        ZoneFormat::Terraform => parse_terraform_state(content),
     }
 }
 
@@ -608,5 +817,70 @@ unprobed IN A 203.0.113.4
         assert_eq!(report.declared_not_yet_probed, vec!["unprobed.example.com"]);
         assert_eq!(report.value_mismatches.len(), 1);
         assert_eq!(report.value_mismatches[0].host, "moved.example.com");
+    }
+
+    #[test]
+    fn terraform_state_parser_extracts_multicloud_dns_and_cloudfront_aliases() {
+        let tfstate = r#"{
+            "version": 4,
+            "resources": [
+                {
+                    "type": "aws_route53_record",
+                    "instances": [{
+                        "attributes": {
+                            "fqdn": "api.example.com",
+                            "type": "A",
+                            "records": ["203.0.113.10"]
+                        }
+                    }]
+                },
+                {
+                    "type": "cloudflare_dns_record",
+                    "instances": [{
+                        "attributes": {
+                            "name": "blog.example.com",
+                            "type": "CNAME",
+                            "content": "blog.pages.dev"
+                        }
+                    }]
+                },
+                {
+                    "type": "google_dns_record_set",
+                    "instances": [{
+                        "attributes": {
+                            "name": "gcp.example.com.",
+                            "type": "A",
+                            "rrdatas": ["203.0.113.20"]
+                        }
+                    }]
+                },
+                {
+                    "type": "aws_cloudfront_distribution",
+                    "instances": [{
+                        "attributes": {
+                            "domain_name": "d999.cloudfront.net",
+                            "aliases": ["cdn.example.com"]
+                        }
+                    }]
+                }
+            ]
+        }"#;
+
+        let parsed = parse_terraform_state(tfstate).unwrap();
+        assert_eq!(parsed.format, ZoneFormat::Terraform);
+        assert_eq!(parsed.records.len(), 4);
+        assert!(parsed.records.iter().any(|r| r.name == "api.example.com"
+            && r.record_type == "A"
+            && r.value == "203.0.113.10"));
+        assert!(parsed.records.iter().any(|r| r.name == "blog.example.com"
+            && r.record_type == "CNAME"
+            && r.value == "blog.pages.dev"));
+        assert!(parsed
+            .records
+            .iter()
+            .any(|r| r.name == "gcp.example.com" && r.value == "203.0.113.20"));
+        assert!(parsed.records.iter().any(|r| r.name == "cdn.example.com"
+            && r.record_type == "ALIAS"
+            && r.value == "d999.cloudfront.net"));
     }
 }

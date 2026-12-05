@@ -39,9 +39,6 @@ allow = [
 ]
 confidence-threshold = 0.8
 
-[licenses.private]
-ignore = true
-
 [bans]
 # Duplicate versions are common in a large dependency tree and are reported, not blocked.
 multiple-versions = "warn"

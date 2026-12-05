@@ -1,8 +1,5 @@
 use crate::app::probe::{Confidence, DetectionMethod, DnsObservation, HttpObservation};
-use crate::org::{
-    BrandId, BrandRecord, CompanyId, CompanyRecord, DomainRegistration, PersonId, PersonRecord,
-    ProjectId, ProjectRecord, RoleAssignmentRecord,
-};
+use crate::domain::{project_asset_metadata, AssetMetadataView, DomainRegistration};
 use crate::storage::StorageEngine;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
@@ -19,38 +16,6 @@ pub struct HostingInfo {
     pub evidence: Vec<String>,
 }
 
-/// Person with their role in a project
-#[derive(Debug, Clone)]
-pub struct PersonWithRole {
-    pub name: String,
-    pub email: String,
-    pub role: String,
-}
-
-/// Company with their role in a project
-#[derive(Debug, Clone)]
-pub struct CompanyWithRole {
-    pub name: String,
-    pub role: String,
-}
-
-/// External contractor company with their contractor role in a project
-#[derive(Debug, Clone)]
-pub struct ContractorWithRole {
-    pub name: String,
-    pub role: String,
-}
-
-/// Organizational context for an asset
-#[derive(Debug, Clone)]
-pub struct ProjectContext {
-    pub project_name: String,
-    pub brand_name: String,
-    pub company_name: String,
-    pub assigned_persons: Vec<PersonWithRole>,
-    pub assigned_companies: Vec<CompanyWithRole>,
-}
-
 /// Aggregated state of a single asset for the TUI
 #[derive(Debug, Clone)]
 pub struct AssetState {
@@ -58,7 +23,7 @@ pub struct AssetState {
     pub latest_dns: Option<DnsObservation>,
     pub latest_http: Option<HttpObservation>,
     pub registration: Option<DomainRegistration>,
-    pub project: Option<ProjectContext>,
+    pub metadata: Option<AssetMetadataView>,
     pub hosting: Option<HostingInfo>,
 }
 
@@ -182,242 +147,16 @@ pub struct GlobalStats {
     pub http_errors: usize,
 }
 
-// ---------------------------------------------------------------------------
-// Organization Model
-// ---------------------------------------------------------------------------
-
-/// Flattened view of a project with resolved names for display
-#[derive(Debug, Clone)]
-pub struct ProjectView {
-    pub id: ProjectId,
-    pub name: String,
-    pub brand_name: String,
-    pub company_name: String,
-    pub asset_count: usize,
-    pub person_count: usize,
-    pub company_count: usize,
-    pub importance: Option<u8>,
-    pub contractors: Vec<ContractorWithRole>,
-    pub assigned_persons: Vec<PersonWithRole>,
-    pub assigned_companies: Vec<CompanyWithRole>,
-}
-
-/// Organization data for the Organization and Projects tabs
-#[derive(Debug, Clone, Default)]
-pub struct OrgModel {
-    pub persons: Vec<PersonRecord>,
-    pub companies: Vec<CompanyRecord>,
-    pub brands: Vec<BrandRecord>,
-    pub projects: Vec<ProjectRecord>,
-    pub project_views: Vec<ProjectView>,
-    pub assets_by_project: HashMap<ProjectId, Vec<String>>,
-    // Lookup maps for quick access (reserved for future use)
-    #[allow(dead_code)]
-    pub persons_by_id: HashMap<PersonId, PersonRecord>,
-    #[allow(dead_code)]
-    pub companies_by_id: HashMap<CompanyId, CompanyRecord>,
-    #[allow(dead_code)]
-    pub brands_by_id: HashMap<BrandId, BrandRecord>,
-    #[allow(dead_code)]
-    pub projects_by_id: HashMap<ProjectId, ProjectRecord>,
-}
-
-impl OrgModel {
-    pub fn load(storage: &Arc<dyn StorageEngine>) -> crate::error::Result<Self> {
-        let records = storage.read_all_records()?;
-        Ok(Self::load_from_records(&records))
-    }
-
-    pub fn load_from_records(records: &crate::storage::reader::Records) -> Self {
-        let persons_by_id: HashMap<_, _> =
-            records.persons.iter().map(|p| (p.id, p.clone())).collect();
-        let companies_by_id: HashMap<_, _> = records
-            .companies
-            .iter()
-            .map(|c| (c.id, c.clone()))
-            .collect();
-        let brands_by_id: HashMap<_, _> =
-            records.brands.iter().map(|b| (b.id, b.clone())).collect();
-        let projects_by_id: HashMap<_, _> =
-            records.projects.iter().map(|p| (p.id, p.clone())).collect();
-
-        // Build project views with resolved names
-        let mut project_views = Vec::new();
-        let mut assets_by_project: HashMap<ProjectId, Vec<String>> = HashMap::new();
-
-        for asset_assignment in &records.asset_assignments {
-            assets_by_project
-                .entry(asset_assignment.project)
-                .or_default()
-                .push(asset_assignment.host.clone());
-        }
-
-        for project in &records.projects {
-            // Get company and derive brand from company
-            let company = companies_by_id.get(&project.company);
-            let company_name = company
-                .map(|c| c.name.clone())
-                .unwrap_or_else(|| "Unknown".to_string());
-            let brand_name = company
-                .and_then(|c| c.brand)
-                .and_then(|brand_id| brands_by_id.get(&brand_id))
-                .map(|b| b.name.clone())
-                .unwrap_or_else(|| "External".to_string());
-
-            // Count assets assigned to this project
-            let asset_count = records
-                .asset_assignments
-                .iter()
-                .filter(|a| a.project == project.id)
-                .count();
-
-            // Count persons and companies assigned to this project
-            let mut person_count = 0;
-            let mut company_count = 0;
-            let mut assigned_persons = Vec::new();
-            let mut assigned_companies = Vec::new();
-
-            for role in &records.role_assignments {
-                if role.project == project.id {
-                    if let Some(p_id) = role.person {
-                        person_count += 1;
-                        if let Some(p) = persons_by_id.get(&p_id) {
-                            assigned_persons.push(PersonWithRole {
-                                name: format!("{} {}", p.first_name, p.last_name),
-                                email: p.email.clone(),
-                                role: role.role.to_string(),
-                            });
-                        }
-                    }
-                    if let Some(c_id) = role.company {
-                        company_count += 1;
-                        if let Some(c) = companies_by_id.get(&c_id) {
-                            assigned_companies.push(CompanyWithRole {
-                                name: c.name.clone(),
-                                role: role.role.to_string(),
-                            });
-                        }
-                    }
-                }
-            }
-
-            let mut contractors = Vec::new();
-            for ca in &records.contractor_assignments {
-                if ca.project == project.id {
-                    if let Some(c) = companies_by_id.get(&ca.company) {
-                        contractors.push(ContractorWithRole {
-                            name: c.name.clone(),
-                            role: ca.role.to_string(),
-                        });
-                    }
-                }
-            }
-
-            project_views.push(ProjectView {
-                id: project.id,
-                name: project.name.clone(),
-                brand_name,
-                company_name,
-                asset_count,
-                person_count,
-                company_count,
-                importance: project.importance,
-                contractors,
-                assigned_persons,
-                assigned_companies,
-            });
-        }
-
-        OrgModel {
-            persons: records.persons.clone(),
-            companies: records.companies.clone(),
-            brands: records.brands.clone(),
-            projects: records.projects.clone(),
-            project_views,
-            assets_by_project,
-            persons_by_id,
-            companies_by_id,
-            brands_by_id,
-            projects_by_id,
-        }
-    }
-}
-
 pub fn load_tui_model(storage: &Arc<dyn StorageEngine>) -> crate::error::Result<TuiModel> {
     let records = storage.read_all_records()?;
     Ok(load_tui_model_from_records(&records))
 }
 
 pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) -> TuiModel {
-    // Build lookup maps for org data
-    let persons_map: HashMap<_, _> = records.persons.iter().map(|p| (p.id, p.clone())).collect();
-    let companies_map: HashMap<_, _> = records
-        .companies
-        .iter()
-        .map(|c| (c.id, c.clone()))
-        .collect();
-    let brands_map: HashMap<_, _> = records.brands.iter().map(|b| (b.id, b.clone())).collect();
-    let projects_map: HashMap<_, _> = records.projects.iter().map(|p| (p.id, p.clone())).collect();
-
-    // Build asset -> project mapping (most recent assignment wins)
-    let mut asset_to_project: HashMap<String, ProjectId> = HashMap::new();
-    for assignment in &records.asset_assignments {
-        asset_to_project.insert(assignment.host.clone(), assignment.project);
-    }
-
-    // Build project -> role assignments mapping
-    let mut project_role_assignments: HashMap<ProjectId, Vec<&RoleAssignmentRecord>> =
-        HashMap::new();
-    for assignment in &records.role_assignments {
-        project_role_assignments
-            .entry(assignment.project)
-            .or_default()
-            .push(assignment);
-    }
-
-    // Helper to build ProjectContext for an asset
-    let build_project_context = |host: &str| -> Option<ProjectContext> {
-        let project_id = asset_to_project.get(host)?;
-        let project = projects_map.get(project_id)?;
-        let company = companies_map.get(&project.company);
-        // Derive brand from company
-        let brand = company
-            .and_then(|c| c.brand)
-            .and_then(|brand_id| brands_map.get(&brand_id));
-
-        let role_assignments = project_role_assignments.get(project_id);
-        let mut assigned_persons = Vec::new();
-        let mut assigned_companies = Vec::new();
-
-        if let Some(assignments) = role_assignments {
-            for a in assignments {
-                if let Some(person_id) = a.person {
-                    if let Some(person) = persons_map.get(&person_id) {
-                        assigned_persons.push(PersonWithRole {
-                            name: format!("{} {}", person.first_name, person.last_name),
-                            email: person.email.clone(),
-                            role: a.role.to_string(),
-                        });
-                    }
-                }
-                if let Some(company_id) = a.company {
-                    if let Some(company) = companies_map.get(&company_id) {
-                        assigned_companies.push(CompanyWithRole {
-                            name: company.name.clone(),
-                            role: a.role.to_string(),
-                        });
-                    }
-                }
-            }
-        }
-
-        Some(ProjectContext {
-            project_name: project.name.clone(),
-            brand_name: brand.map(|b| b.name.clone()).unwrap_or_default(),
-            company_name: company.map(|c| c.name.clone()).unwrap_or_default(),
-            assigned_persons,
-            assigned_companies,
-        })
+    let metadata_map = project_asset_metadata(&records.asset_metadata);
+    let get_metadata = |host: &str| -> Option<AssetMetadataView> {
+        let norm = crate::domain::normalize::normalize_fqdn(host);
+        metadata_map.get(&norm).cloned()
     };
 
     let mut domain_registrations: HashMap<String, DomainRegistration> = HashMap::new();
@@ -485,7 +224,7 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
 
     // 1. Collect all assets
     for item in &records.items {
-        let project = build_project_context(&item.name);
+        let metadata = get_metadata(&item.name);
         let registration = get_registration(&item.name);
         let hosting = hosting_map.get(&item.name).map(|(_, h)| h.clone());
         assets_map
@@ -495,14 +234,14 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
                 latest_dns: None,
                 latest_http: None,
                 registration,
-                project,
+                metadata,
                 hosting,
             });
     }
 
     for dns in &records.dns_observations {
         let entry = assets_map.entry(dns.target.clone()).or_insert_with(|| {
-            let project = build_project_context(&dns.target);
+            let metadata = get_metadata(&dns.target);
             let registration = get_registration(&dns.target);
             let hosting = hosting_map.get(&dns.target).map(|(_, h)| h.clone());
             AssetState {
@@ -510,7 +249,7 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
                 latest_dns: None,
                 latest_http: None,
                 registration,
-                project,
+                metadata,
                 hosting,
             }
         });
@@ -525,7 +264,7 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
 
     for http in &records.http_observations {
         let entry = assets_map.entry(http.target.clone()).or_insert_with(|| {
-            let project = build_project_context(&http.target);
+            let metadata = get_metadata(&http.target);
             let registration = get_registration(&http.target);
             let hosting = hosting_map.get(&http.target).map(|(_, h)| h.clone());
             AssetState {
@@ -533,7 +272,7 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
                 latest_dns: None,
                 latest_http: None,
                 registration,
-                project,
+                metadata,
                 hosting,
             }
         });
@@ -548,14 +287,14 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
 
     // Calculate risk scores for all assets before consuming assets_map
     let asset_names: Vec<String> = assets_map.keys().cloned().collect();
-    let assigned_assets: std::collections::HashSet<String> = records
-        .asset_assignments
-        .iter()
-        .map(|a| a.host.clone())
-        .collect();
     let mut asset_to_owner: HashMap<String, bool> = HashMap::new();
     for name in &asset_names {
-        asset_to_owner.insert(name.clone(), assigned_assets.contains(name));
+        let norm = crate::domain::normalize::normalize_fqdn(name);
+        let has_owner = metadata_map
+            .get(&norm)
+            .and_then(|m| m.owner.as_ref())
+            .is_some();
+        asset_to_owner.insert(name.clone(), has_owner);
     }
     let mut asset_to_staleness: HashMap<String, u64> = HashMap::new();
     let now = chrono::Utc::now();
@@ -777,7 +516,7 @@ mod tests {
                 error_message: None,
             }),
             registration: None,
-            project: None,
+            metadata: None,
             hosting: None,
         };
         // Same root domain → NOT external
@@ -810,7 +549,7 @@ mod tests {
                 error_message: None,
             }),
             registration: None,
-            project: None,
+            metadata: None,
             hosting: None,
         };
         // Different root domain → IS external
@@ -846,7 +585,7 @@ mod tests {
                 error_message: None,
             }),
             registration: None,
-            project: None,
+            metadata: None,
             hosting: None,
         };
         // www + subfolder → NOT external
@@ -887,7 +626,7 @@ mod tests {
                 error_message: None,
             }),
             registration: None,
-            project: None,
+            metadata: None,
             hosting: None,
         };
         // Different root domain → IS external
@@ -927,7 +666,7 @@ mod tests {
                 error_message: None,
             }),
             registration: None,
-            project: None,
+            metadata: None,
             hosting: None,
         };
         assert_eq!(asset.external_redirect(), Some("josera.com".to_string()));

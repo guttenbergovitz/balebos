@@ -325,6 +325,67 @@ fn handle_tool_call(
         };
     }
 
+    if name == "balebos_inventory_list" {
+        let records = match storage.read_records_by_types(&["domain", "subdomain"]) {
+            Ok(r) => r,
+            Err(e) => return tool_error(id, format!("Failed to read Balebos storage: {e}")),
+        };
+        let query = args
+            .get("query")
+            .and_then(Value::as_str)
+            .map(str::to_ascii_lowercase);
+        let limit = parse_limit(&args);
+        return tool_ok(id, &build_inventory_list(&records, query.as_deref(), limit));
+    }
+
+    if name == "balebos_findings_list" {
+        let records = match storage.read_records_by_types(&["finding", "finding_event"]) {
+            Ok(r) => r,
+            Err(e) => return tool_error(id, format!("Failed to read Balebos storage: {e}")),
+        };
+        let status = args.get("status").and_then(Value::as_str).unwrap_or("open");
+        let severity = args.get("severity").and_then(Value::as_str);
+        let limit = parse_limit(&args);
+        return tool_ok(id, &build_findings_list(&records, status, severity, limit));
+    }
+
+    if name == "balebos_services_list" {
+        let records = match storage.read_records_by_types(&["network_service"]) {
+            Ok(r) => r,
+            Err(e) => return tool_error(id, format!("Failed to read Balebos storage: {e}")),
+        };
+        let target = args
+            .get("target")
+            .and_then(Value::as_str)
+            .map(str::to_ascii_lowercase);
+        let limit = parse_limit(&args);
+        let filtered: Vec<_> = records
+            .service_observations
+            .iter()
+            .filter(|svc| match &target {
+                Some(q) => {
+                    svc.host_ip
+                        .as_deref()
+                        .is_some_and(|ip| ip.to_ascii_lowercase().contains(q))
+                        || svc.endpoint.host_or_ip.to_ascii_lowercase().contains(q)
+                        || svc
+                            .associated_hosts
+                            .iter()
+                            .any(|h| h.to_ascii_lowercase().contains(q))
+                }
+                None => true,
+            })
+            .take(limit)
+            .collect();
+        return tool_ok(
+            id,
+            &json!({
+                "total_matching": filtered.len(),
+                "services": filtered
+            }),
+        );
+    }
+
     let records = match storage.read_all_records() {
         Ok(r) => r,
         Err(e) => return tool_error(id, format!("Failed to read Balebos storage: {e}")),
@@ -584,6 +645,9 @@ fn build_asset_show(records: &Records, target: &str) -> Value {
         .map(|t| t.tag.as_str())
         .collect();
 
+    let metadata_map = crate::domain::project_asset_metadata(&records.asset_metadata);
+    let metadata = metadata_map.get(&norm);
+
     let open: Vec<&Finding> = open_findings(records)
         .into_iter()
         .filter(|f| normalize_fqdn(&f.target) == norm)
@@ -597,6 +661,7 @@ fn build_asset_show(records: &Records, target: &str) -> Value {
         "latest_http": latest_http,
         "latest_hosting": latest_hosting,
         "latest_registration": latest_registration,
+        "metadata": metadata,
         "tags": tags,
         "open_findings": open,
         "relationships": related

@@ -28,15 +28,16 @@ pub fn cmd_risk(risk_cmd: RiskCommand, storage: &Arc<dyn StorageEngine>) {
     }
     let asset_names: Vec<String> = asset_names.into_iter().collect();
 
-    // Build owner map from asset assignments
-    let assigned_assets: HashSet<String> = records
-        .asset_assignments
-        .iter()
-        .map(|a| a.host.clone())
-        .collect();
+    // Build owner map from lightweight local asset metadata (ADR 0008)
+    let metadata_map = crate::domain::project_asset_metadata(&records.asset_metadata);
     let mut asset_to_owner: HashMap<String, bool> = HashMap::new();
     for name in &asset_names {
-        asset_to_owner.insert(name.clone(), assigned_assets.contains(name));
+        let norm = crate::domain::normalize::normalize_fqdn(name);
+        let has_owner = metadata_map
+            .get(&norm)
+            .and_then(|m| m.owner.as_ref())
+            .is_some();
+        asset_to_owner.insert(name.clone(), has_owner);
     }
 
     // Build staleness map from latest HTTP observation
