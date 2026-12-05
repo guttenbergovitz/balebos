@@ -108,7 +108,7 @@ pub fn cmd_finding(
             severity,
             fail_on,
         } => {
-            match storage.read_all_records() {
+            match storage.read_records_by_types(&["finding", "finding_event"]) {
                 Ok(records) => {
                     let findings = records.findings;
                     let events = records.finding_events;

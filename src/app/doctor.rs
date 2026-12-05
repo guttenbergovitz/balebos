@@ -142,26 +142,13 @@ pub fn inspect_storage(data_dir: &str, storage: &Arc<dyn StorageEngine>) -> Stor
     let exists = db_path.exists();
     let size_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
 
-    match storage.read_all_records() {
-        Ok(records) => StorageHealth {
+    match storage.record_counts() {
+        Ok((counts, quarantined)) => StorageHealth {
             path: db_path.display().to_string(),
             exists,
             size_bytes,
-            total_records: records.items.len()
-                + records.dns_observations.len()
-                + records.http_observations.len()
-                + records.asn_observations.len()
-                + records.hosting_observations.len()
-                + records.domain_registrations.len()
-                + records.findings.len()
-                + records.finding_events.len()
-                + records.lifecycle_events.len()
-                + records.asset_tags.len()
-                + records.scan_reports.len()
-                + records.enrichment_candidates.len()
-                + records.service_observations.len()
-                + records.application_references.len(),
-            quarantined_records: records.skipped.len(),
+            total_records: counts.values().sum(),
+            quarantined_records: quarantined,
             error: None,
         },
         Err(err) => StorageHealth {
