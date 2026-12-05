@@ -1,0 +1,63 @@
+# Scheduled Balebos infrastructure discovery, drift detection and HTML reporting
+# for GitLab CI/CD.
+#
+# Prerequisites:
+#   1. Commit a `domains.txt` file (one root domain per line) in your ops repo.
+#   2. Build and push the Balebos image (from this repo's Dockerfile) to your
+#      GitLab Container Registry, and update `image:` below.
+#   3. Create a GitLab CI/CD Pipeline Schedule (e.g. daily at 04:00 UTC).
+#   4. Optional: define a masked CI/CD variable `ALERT_WEBHOOK_URL` to receive
+#      notifications only when material drift or High/Critical findings occur.
+
+stages:
+  - inspect
+
+balebos_scheduled_scan:
+  stage: inspect
+  image: registry.example.com/ops/balebos:latest
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CI_PIPELINE_SOURCE == "web"'
+  cache:
+    key: balebos-sqlite-state
+    paths:
+      - data/
+  script:
+    - mkdir -p data artefacts
+    - balebos --data-dir data doctor
+    - balebos --data-dir data batch domains.txt
+    - |
+      if [ -f zone.db ]; then
+        balebos --data-dir data import zone --format bind --input zone.db --json > artefacts/zone-reconciliation.json
+      fi
+    - balebos --data-dir data report --format html --within 168 -o artefacts/balebos-report.html
+    - |
+      set +e
+      balebos --data-dir data drift --within 24 --format markdown --fail-on-drift > artefacts/drift.md
+      DRIFT_EXIT=$?
+      balebos --data-dir data finding run --fail-on high > artefacts/findings.txt
+      FINDING_EXIT=$?
+      set -e
+
+      cat artefacts/drift.md
+      cat artefacts/findings.txt
+
+      if [ -n "${ALERT_WEBHOOK_URL:-}" ] && { [ "$DRIFT_EXIT" -ne 0 ] || [ "$FINDING_EXIT" -ne 0 ]; }; then
+        PAYLOAD=$(jq -Rs '{text: .}' artefacts/drift.md)
+        curl -fsS -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$ALERT_WEBHOOK_URL" || true
+      fi
+
+      if [ "$FINDING_EXIT" -ne 0 ]; then
+        exit "$FINDING_EXIT"
+      fi
+      if [ "$DRIFT_EXIT" -ne 0 ]; then
+        exit "$DRIFT_EXIT"
+      fi
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artefacts/balebos-report.html
+      - artefacts/drift.md
+      - artefacts/findings.txt
+      - artefacts/zone-reconciliation.json

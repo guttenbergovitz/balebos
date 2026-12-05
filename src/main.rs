@@ -150,14 +150,30 @@ fn main() {
         Command::Stats { by_domain } => handlers::inventory::cmd_stats(by_domain, &storage),
         Command::Diff => handlers::inventory::cmd_diff(&storage),
         Command::Check => handlers::check::cmd_check(&storage, &ignore_patterns),
-        Command::Report => handlers::check::cmd_report(&storage, &ignore_patterns),
+        Command::Report {
+            format,
+            output,
+            within_hours,
+        } => handlers::check::cmd_report(
+            format,
+            output.as_deref(),
+            within_hours,
+            &storage,
+            &ignore_patterns,
+        ),
         Command::Probe {
             kind,
             target,
             allow_internal,
         } => handlers::probe::cmd_probe(kind, &target, &storage, allow_internal),
-        Command::Drift { within_hours } => {
-            if let Err(e) = handlers::drift::cmd_drift(within_hours, &storage) {
+        Command::Drift {
+            within_hours,
+            format,
+            fail_on_drift,
+        } => {
+            if let Err(e) =
+                handlers::drift::cmd_drift(within_hours, format, fail_on_drift, &storage)
+            {
                 eprintln!("Drift report failed: {e}");
                 process::exit(EXIT_STORAGE_ERROR);
             }
@@ -355,6 +371,20 @@ fn main() {
                 process::exit(EXIT_GENERAL_ERROR);
             }
         }
+        Command::ImportZone {
+            format,
+            input_file,
+            origin,
+            save,
+            json,
+        } => handlers::zone::cmd_import_zone(
+            &format,
+            &input_file,
+            origin.as_deref(),
+            save,
+            json,
+            &storage,
+        ),
     }
 
     // Flush buffered records before exit.

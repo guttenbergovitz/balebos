@@ -19,7 +19,11 @@ pub enum Command {
     },
     Diff,
     Check,
-    Report,
+    Report {
+        format: ReportFormat,
+        output: Option<String>,
+        within_hours: u64,
+    },
     Probe {
         kind: ProbeKind,
         target: String,
@@ -27,6 +31,8 @@ pub enum Command {
     },
     Drift {
         within_hours: u64,
+        format: ReportFormat,
+        fail_on_drift: bool,
     },
     Migrate {
         from: Option<String>,
@@ -118,6 +124,20 @@ pub enum Command {
         json: bool,
     },
     Mcp,
+    ImportZone {
+        format: String,
+        input_file: String,
+        origin: Option<String>,
+        save: bool,
+        json: bool,
+    },
+}
+
+pub enum ReportFormat {
+    Text,
+    Html,
+    Markdown,
+    Json,
 }
 
 pub enum ProbeKind {
@@ -336,12 +356,60 @@ pub fn parse_command() -> Option<Command> {
         }
         "diff" => Some(Command::Diff),
         "check" => Some(Command::Check),
-        "report" => Some(Command::Report),
+        "report" => {
+            let mut format = ReportFormat::Text;
+            let mut output = None;
+            let mut within_hours = 168u64;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--format" | "-f" => {
+                        i += 1;
+                        format = match args.get(i)?.as_str() {
+                            "text" | "txt" => ReportFormat::Text,
+                            "html" => ReportFormat::Html,
+                            "markdown" | "md" => ReportFormat::Markdown,
+                            "json" => ReportFormat::Json,
+                            _ => return None,
+                        };
+                    }
+                    "--output" | "-o" => {
+                        i += 1;
+                        output = Some(args.get(i)?.clone());
+                    }
+                    "--within" => {
+                        i += 1;
+                        within_hours = args.get(i)?.parse::<u64>().ok()?;
+                        if within_hours == 0 {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                i += 1;
+            }
+            Some(Command::Report {
+                format,
+                output,
+                within_hours,
+            })
+        }
         "drift" => {
             let within_hours = find_flag_value(args.as_slice(), "--within")
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(24);
-            Some(Command::Drift { within_hours })
+            let format = match find_flag_value(args.as_slice(), "--format").as_deref() {
+                None | Some("text" | "txt") => ReportFormat::Text,
+                Some("markdown" | "md") => ReportFormat::Markdown,
+                Some("json") => ReportFormat::Json,
+                _ => return None,
+            };
+            let fail_on_drift = args.iter().any(|a| a == "--fail-on-drift");
+            Some(Command::Drift {
+                within_hours,
+                format,
+                fail_on_drift,
+            })
         }
         "related" => {
             let target = args.get(2)?.clone();
@@ -380,6 +448,21 @@ pub fn parse_command() -> Option<Command> {
             Some(Command::Doctor { json })
         }
         "mcp" => Some(Command::Mcp),
+        "import" if args.get(2).is_some_and(|a| a == "zone") => {
+            let format =
+                find_flag_value(args.as_slice(), "--format").unwrap_or_else(|| "bind".to_string());
+            let input_file = find_flag_value(args.as_slice(), "--input")?;
+            let origin = find_flag_value(args.as_slice(), "--origin");
+            let save = args.iter().any(|a| a == "--save");
+            let json = args.iter().any(|a| a == "--json");
+            Some(Command::ImportZone {
+                format,
+                input_file,
+                origin,
+                save,
+                json,
+            })
+        }
         "discovery" if args.get(2).is_some_and(|a| a == "report") => {
             let json = args.iter().any(|a| a == "--json");
             Some(Command::DiscoveryReport { json })

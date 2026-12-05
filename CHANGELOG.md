@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-alpha.3] - 2026-12-05
+
+Pre-release adding self-contained executive HTML/Markdown/JSON reporting,
+first-party DNS zone import and declared-vs-observed reconciliation, and
+scheduled CI/CD drift monitoring templates for Bitbucket Pipelines and GitLab CI.
+
+### Added
+
+- Self-contained executive and evidence reports (`balebos report --format
+  html|markdown|json [-o <path>] [--within <hours>]` and `task report:html`,
+  `src/app/html_report.rs`):
+  - Single-file HTML5 artefact with zero external dependencies (inline CSS,
+    vanilla JS asset filter, print-to-PDF support, strict HTML escaping against
+    XSS), executive KPI cards, scan completeness banner, open findings table,
+    drift table and asset inventory.
+  - Matching GitHub Flavoured Markdown and structured JSON renderers.
+- First-party DNS zone import and declared-vs-observed reconciliation
+  (`balebos import zone --format bind|cloudflare|route53 --input <file>
+  [--origin <domain>] [--save] [--json]`, `src/app/zone_import.rs`):
+  - Parses BIND zone files, Cloudflare DNS API JSON exports, and AWS Route 53
+    `list-resource-record-sets` JSON exports (including `AliasTarget`).
+  - Reconciles declared hosts against persisted Balebos observations within the
+    zone apex, distinguishing Shadow IT, DNS value mismatches, declared-dead
+    hosts, and declared hosts not yet probed.
+- CI/CD drift automation (`balebos drift [--within <hours>] [--format
+  text|markdown|json] [--fail-on-drift]`):
+  - `--fail-on-drift` exits with `EXIT_WARNING_ISSUES` (21) only on material
+    infrastructure drift, ignoring pure uncertainty classes (`NotObserved`,
+    `InsufficientEvidence`) so partial scans do not trigger false alerts.
+  - Ready-to-use scheduled pipeline templates for Bitbucket Pipelines
+    (`docs/ci/bitbucket-pipelines.yml`) and GitLab CI/CD
+    (`docs/ci/gitlab-ci.yml`) with SQLite state caching, HTML report
+    artefacts, optional zone reconciliation and webhook alerting.
+
 ## [2.0.0-alpha.2] - 2026-12-05
 
 Pre-release advancing Balebos 2.0 with a local-first read-only MCP stdio

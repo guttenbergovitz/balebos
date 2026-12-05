@@ -7,6 +7,7 @@ pub mod doctor;
 pub mod drift;
 pub mod external_services;
 pub mod finding;
+pub mod html_report;
 pub mod hygiene;
 pub mod list;
 pub mod metrics;
@@ -26,6 +27,7 @@ pub mod stats;
 pub mod status;
 pub mod tags;
 pub mod tree;
+pub mod zone_import;
 
 pub use self::asset::{
     display_lifecycle_info, display_lifecycle_summary, get_lifecycle_history, set_lifecycle,
