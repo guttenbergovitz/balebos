@@ -106,6 +106,11 @@ tasks:
     cmds:
       - cargo run --quiet --locked -- mcp
 
+  report:html:
+    desc: Generate a self-contained HTML infrastructure report (optional OUT=balebos-report.html)
+    cmds:
+      - cargo run --quiet --locked -- report --format html -o {{.OUT | default "balebos-report.html"}}
+
   docker:build:
     desc: Build the production Docker image
     cmds:

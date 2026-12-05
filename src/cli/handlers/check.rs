@@ -114,7 +114,72 @@ pub fn cmd_check(storage: &Arc<dyn StorageEngine>, ignore_patterns: &[String]) {
 }
 
 #[allow(dead_code)]
-pub fn cmd_report(storage: &Arc<dyn StorageEngine>, ignore_patterns: &[String]) {
+pub fn cmd_report(
+    format: crate::cli::ReportFormat,
+    output: Option<&str>,
+    within_hours: u64,
+    storage: &Arc<dyn StorageEngine>,
+    ignore_patterns: &[String],
+) {
+    let rendered = match format {
+        crate::cli::ReportFormat::Text => None,
+        crate::cli::ReportFormat::Html
+        | crate::cli::ReportFormat::Markdown
+        | crate::cli::ReportFormat::Json => {
+            let records = match storage.read_all_records() {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Error reading storage for report: {e}");
+                    process::exit(EXIT_STORAGE_ERROR);
+                }
+            };
+            let exec_report = crate::app::html_report::build_executive_report(
+                &records,
+                ignore_patterns,
+                within_hours,
+                chrono::Utc::now(),
+            );
+            let body = match format {
+                crate::cli::ReportFormat::Html => {
+                    crate::app::html_report::render_html(&exec_report)
+                }
+                crate::cli::ReportFormat::Markdown => {
+                    crate::app::html_report::render_markdown(&exec_report)
+                }
+                crate::cli::ReportFormat::Json => {
+                    match crate::app::html_report::render_json(&exec_report) {
+                        Ok(j) => j,
+                        Err(e) => {
+                            eprintln!("Error serialising JSON report: {e}");
+                            process::exit(EXIT_STORAGE_ERROR);
+                        }
+                    }
+                }
+                crate::cli::ReportFormat::Text => String::new(),
+            };
+            Some(body)
+        }
+    };
+
+    if let Some(rendered) = rendered {
+        let target_path = match (&format, output) {
+            (crate::cli::ReportFormat::Html, None) => Some("balebos-report.html"),
+            (_, Some(path)) => Some(path),
+            (_, None) => None,
+        };
+
+        if let Some(path) = target_path {
+            if let Err(e) = std::fs::write(path, &rendered) {
+                eprintln!("Error writing report to {path}: {e}");
+                process::exit(EXIT_STORAGE_ERROR);
+            }
+            println!("Report written to {path}");
+        } else {
+            println!("{rendered}");
+        }
+        process::exit(EXIT_SUCCESS);
+    }
+
     match generate_report(storage, ignore_patterns) {
         Ok(report) => {
             println!("Balebos Report (last 7 days)");

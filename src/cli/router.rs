@@ -19,7 +19,11 @@ pub enum Command {
     },
     Diff,
     Check,
-    Report,
+    Report {
+        format: ReportFormat,
+        output: Option<String>,
+        within_hours: u64,
+    },
     Probe {
         kind: ProbeKind,
         target: String,
@@ -118,6 +122,13 @@ pub enum Command {
         json: bool,
     },
     Mcp,
+}
+
+pub enum ReportFormat {
+    Text,
+    Html,
+    Markdown,
+    Json,
 }
 
 pub enum ProbeKind {
@@ -336,7 +347,44 @@ pub fn parse_command() -> Option<Command> {
         }
         "diff" => Some(Command::Diff),
         "check" => Some(Command::Check),
-        "report" => Some(Command::Report),
+        "report" => {
+            let mut format = ReportFormat::Text;
+            let mut output = None;
+            let mut within_hours = 168u64;
+            let mut i = 2;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--format" | "-f" => {
+                        i += 1;
+                        format = match args.get(i)?.as_str() {
+                            "text" | "txt" => ReportFormat::Text,
+                            "html" => ReportFormat::Html,
+                            "markdown" | "md" => ReportFormat::Markdown,
+                            "json" => ReportFormat::Json,
+                            _ => return None,
+                        };
+                    }
+                    "--output" | "-o" => {
+                        i += 1;
+                        output = Some(args.get(i)?.clone());
+                    }
+                    "--within" => {
+                        i += 1;
+                        within_hours = args.get(i)?.parse::<u64>().ok()?;
+                        if within_hours == 0 {
+                            return None;
+                        }
+                    }
+                    _ => return None,
+                }
+                i += 1;
+            }
+            Some(Command::Report {
+                format,
+                output,
+                within_hours,
+            })
+        }
         "drift" => {
             let within_hours = find_flag_value(args.as_slice(), "--within")
                 .and_then(|value| value.parse().ok())
