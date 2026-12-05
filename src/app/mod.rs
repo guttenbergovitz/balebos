@@ -7,6 +7,7 @@ pub mod doctor;
 pub mod drift;
 pub mod external_services;
 pub mod finding;
+pub mod html_report;
 pub mod hygiene;
 pub mod list;
 pub mod metrics;

@@ -150,7 +150,17 @@ fn main() {
         Command::Stats { by_domain } => handlers::inventory::cmd_stats(by_domain, &storage),
         Command::Diff => handlers::inventory::cmd_diff(&storage),
         Command::Check => handlers::check::cmd_check(&storage, &ignore_patterns),
-        Command::Report => handlers::check::cmd_report(&storage, &ignore_patterns),
+        Command::Report {
+            format,
+            output,
+            within_hours,
+        } => handlers::check::cmd_report(
+            format,
+            output.as_deref(),
+            within_hours,
+            &storage,
+            &ignore_patterns,
+        ),
         Command::Probe {
             kind,
             target,
