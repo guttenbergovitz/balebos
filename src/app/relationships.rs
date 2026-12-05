@@ -635,7 +635,7 @@ fn is_shared_cdn_or_platform(records: &Records, host_a: &str, host_b: &str) -> b
 
 /// Shared-infrastructure clue between the queried entity and another entity
 /// via a common intermediate (IP, certificate, ASN, CNAME, NS, MX).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SharedInfrastructureClue {
     pub other_entity: EntityRef,
     pub via: Vec<(RelationshipKind, EntityRef)>,
@@ -645,7 +645,7 @@ pub struct SharedInfrastructureClue {
 }
 
 /// Result of `balebos related <target>`.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct RelatedReport {
     pub query: String,
     pub direct: Vec<ObservedRelationship>,
@@ -746,7 +746,7 @@ pub fn related_entities(records: &Records, query: &str) -> RelatedReport {
 }
 
 /// A shared-infrastructure path between two entities with temporal overlap status.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct SharedPath {
     pub left: ObservedRelationship,
     pub right: ObservedRelationship,
@@ -754,7 +754,7 @@ pub struct SharedPath {
 }
 
 /// Explanation of how two entities are connected (directly or via a shared intermediate).
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, serde::Serialize)]
 pub struct ExplainReport {
     pub entity_a: String,
     pub entity_b: String,

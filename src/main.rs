@@ -345,6 +345,16 @@ fn main() {
             }
         }
         Command::Doctor { json } => handlers::doctor::cmd_doctor(&data_dir, json, &storage),
+        Command::Mcp => {
+            let stdin = std::io::stdin();
+            let stdout = std::io::stdout();
+            if let Err(e) =
+                balebos::mcp::serve_stdio(stdin.lock(), stdout.lock(), &data_dir, &storage)
+            {
+                eprintln!("MCP server error: {e}");
+                process::exit(EXIT_GENERAL_ERROR);
+            }
+        }
     }
 
     // Flush buffered records before exit.

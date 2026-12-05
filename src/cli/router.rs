@@ -117,6 +117,7 @@ pub enum Command {
     Doctor {
         json: bool,
     },
+    Mcp,
 }
 
 pub enum ProbeKind {
@@ -378,6 +379,7 @@ pub fn parse_command() -> Option<Command> {
             let json = args.iter().any(|a| a == "--json");
             Some(Command::Doctor { json })
         }
+        "mcp" => Some(Command::Mcp),
         "discovery" if args.get(2).is_some_and(|a| a == "report") => {
             let json = args.iter().any(|a| a == "--json");
             Some(Command::DiscoveryReport { json })

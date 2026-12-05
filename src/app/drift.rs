@@ -13,7 +13,7 @@ use crate::storage::reader::Records;
 
 /// Investigation context for a single drift finding: before/after snapshot
 /// facts, observation timestamps, contributing sources and latest scan ID.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, serde::Serialize)]
 pub struct DriftEvidence {
     pub previous_summary: String,
     pub current_summary: String,
