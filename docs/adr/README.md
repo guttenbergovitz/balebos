@@ -44,6 +44,7 @@ stakeholders, approval boards or rollout theatre.
 | [0029](0029-infrastructure-fingerprint-correlation.md) | Infrastructure fingerprint correlation | Accepted |
 | [0030](0030-service-discovery-measurement.md) | Service discovery measurement | Accepted |
 | [0031](0031-scope-and-verification-policy.md) | Scope and verification policy | Accepted |
+| [0032](0032-mcp-stdio-interface.md) | Local-first read-only MCP stdio interface | Accepted |
 
 ADR 0007 (local persistence) was superseded by 0012 and 0013 and is
 retained as historical record of the interim engine's verified defects.
