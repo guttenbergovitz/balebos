@@ -8,6 +8,36 @@ use crate::cli::{FindingCommand, FindingSeverityFilter, FindingStatus};
 use crate::exit_codes::*;
 use crate::storage::{StorageEngine, StorageEngineExt};
 
+fn filter_to_severity(filter: FindingSeverityFilter) -> FindingSeverity {
+    match filter {
+        FindingSeverityFilter::Info => FindingSeverity::Info,
+        FindingSeverityFilter::Low => FindingSeverity::Low,
+        FindingSeverityFilter::Medium => FindingSeverity::Medium,
+        FindingSeverityFilter::High => FindingSeverity::High,
+        FindingSeverityFilter::Critical => FindingSeverity::Critical,
+    }
+}
+
+/// Determine the CI exit code for a set of findings given an optional
+/// `--fail-on` threshold.
+pub fn exit_code_for_findings(findings: &[&Finding], fail_on: Option<FindingSeverity>) -> i32 {
+    let Some(threshold) = fail_on else {
+        return EXIT_SUCCESS;
+    };
+
+    let highest = findings
+        .iter()
+        .map(|f| f.severity)
+        .filter(|&sev| sev >= threshold)
+        .max();
+
+    match highest {
+        Some(sev) if sev >= FindingSeverity::High => EXIT_CRITICAL_ISSUES,
+        Some(_) => EXIT_WARNING_ISSUES,
+        None => EXIT_SUCCESS,
+    }
+}
+
 #[allow(dead_code)]
 pub fn cmd_finding(
     finding_cmd: FindingCommand,
@@ -15,32 +45,56 @@ pub fn cmd_finding(
     ignore_patterns: &[String],
 ) {
     match finding_cmd {
-        FindingCommand::Run => {
+        FindingCommand::Run { fail_on } => {
             match crate::app::check::run_checks_and_persist(storage, ignore_patterns) {
                 Ok(findings) => {
                     if findings.is_empty() {
                         println!("No new findings detected.");
-                        process::exit(EXIT_SUCCESS);
-                    }
-
-                    println!("Found {} new findings:", findings.len());
-                    println!();
-
-                    for finding in &findings {
-                        println!(
-                            "[{}] {} - {}",
-                            finding.severity, finding.check_name, finding.target
-                        );
-                        println!("  {}", finding.message);
-                        println!("  ID: {}", finding.id);
+                    } else {
+                        println!("Found {} new findings:", findings.len());
                         println!();
-                    }
 
-                    println!("All findings have been persisted to storage.");
-                    println!("Use 'balebos finding list' to view all findings.");
-                    println!("Use 'balebos finding acknowledge <id>' or 'balebos finding resolve <id>' to manage findings.");
+                        for finding in &findings {
+                            println!(
+                                "[{}] {} - {}",
+                                finding.severity, finding.check_name, finding.target
+                            );
+                            println!("  {}", finding.message);
+                            println!("  ID: {}", finding.id);
+                            println!();
+                        }
+
+                        println!("All findings have been persisted to storage.");
+                        println!("Use 'balebos finding list' to view all findings.");
+                        println!("Use 'balebos finding acknowledge <id>' or 'balebos finding resolve <id>' to manage findings.");
+                    }
 
                     let _ = storage.flush();
+
+                    if let Some(threshold_filter) = fail_on {
+                        let threshold = filter_to_severity(threshold_filter);
+                        match storage.read_all_records() {
+                            Ok(records) => {
+                                let resolved_ids: std::collections::HashSet<&String> = records
+                                    .finding_events
+                                    .iter()
+                                    .filter(|e| e.event_type == FindingEventType::Resolved)
+                                    .map(|e| &e.finding_id)
+                                    .collect();
+                                let open: Vec<&Finding> = records
+                                    .findings
+                                    .iter()
+                                    .filter(|f| !resolved_ids.contains(&f.id))
+                                    .collect();
+                                process::exit(exit_code_for_findings(&open, Some(threshold)));
+                            }
+                            Err(e) => {
+                                eprintln!("Error reading findings for --fail-on gate: {}", e);
+                                process::exit(EXIT_STORAGE_ERROR);
+                            }
+                        }
+                    }
+
                     process::exit(EXIT_SUCCESS);
                 }
                 Err(e) => {
@@ -49,7 +103,11 @@ pub fn cmd_finding(
                 }
             }
         }
-        FindingCommand::List { status, severity } => {
+        FindingCommand::List {
+            status,
+            severity,
+            fail_on,
+        } => {
             match storage.read_all_records() {
                 Ok(records) => {
                     let findings = records.findings;
@@ -131,7 +189,7 @@ pub fn cmd_finding(
                     println!("Findings ({}):", filtered.len());
                     println!();
 
-                    for finding in filtered {
+                    for finding in &filtered {
                         // Determine status
                         let is_resolved = events.iter().any(|e| {
                             e.finding_id == finding.id && e.event_type == FindingEventType::Resolved
@@ -159,7 +217,8 @@ pub fn cmd_finding(
                         println!();
                     }
 
-                    process::exit(EXIT_SUCCESS);
+                    let code = exit_code_for_findings(&filtered, fail_on.map(filter_to_severity));
+                    process::exit(code);
                 }
                 Err(e) => {
                     eprintln!("Error reading findings: {}", e);
@@ -390,5 +449,58 @@ pub fn cmd_finding(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn finding(severity: FindingSeverity) -> Finding {
+        Finding::new(
+            severity,
+            FindingCategory::Security,
+            "test_check",
+            "example.com",
+            "test finding",
+        )
+    }
+
+    #[test]
+    fn exit_code_is_success_when_fail_on_is_disabled() {
+        let f = finding(FindingSeverity::Critical);
+        assert_eq!(exit_code_for_findings(&[&f], None), EXIT_SUCCESS);
+    }
+
+    #[test]
+    fn exit_code_is_success_when_findings_are_below_threshold() {
+        let f = finding(FindingSeverity::Medium);
+        assert_eq!(
+            exit_code_for_findings(&[&f], Some(FindingSeverity::High)),
+            EXIT_SUCCESS
+        );
+    }
+
+    #[test]
+    fn exit_code_is_warning_for_medium_when_threshold_is_medium() {
+        let f = finding(FindingSeverity::Medium);
+        assert_eq!(
+            exit_code_for_findings(&[&f], Some(FindingSeverity::Medium)),
+            EXIT_WARNING_ISSUES
+        );
+    }
+
+    #[test]
+    fn exit_code_is_critical_for_high_or_critical_meeting_threshold() {
+        let high = finding(FindingSeverity::High);
+        let crit = finding(FindingSeverity::Critical);
+        assert_eq!(
+            exit_code_for_findings(&[&high], Some(FindingSeverity::High)),
+            EXIT_CRITICAL_ISSUES
+        );
+        assert_eq!(
+            exit_code_for_findings(&[&crit], Some(FindingSeverity::Medium)),
+            EXIT_CRITICAL_ISSUES
+        );
     }
 }

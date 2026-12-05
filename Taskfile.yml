@@ -96,6 +96,11 @@ tasks:
     cmds:
       - cargo run --locked -- --help >/dev/null
 
+  doctor:
+    desc: Report local external scanner availability and SQLite store health
+    cmds:
+      - cargo run --quiet --locked -- doctor
+
   docker:build:
     desc: Build the production Docker image
     cmds:

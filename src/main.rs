@@ -344,6 +344,7 @@ fn main() {
                 process::exit(EXIT_STORAGE_ERROR);
             }
         }
+        Command::Doctor { json } => handlers::doctor::cmd_doctor(&data_dir, json, &storage),
     }
 
     // Flush buffered records before exit.
