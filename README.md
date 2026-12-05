@@ -33,6 +33,9 @@ Balebos is designed so that system state does not depend on constant human atten
 - verifies local scanner binaries and SQLite store health offline via `balebos doctor [--json]`
 - checks DNS, TLS and domain registration hygiene (dangling CNAME candidates, SPF/DMARC on observed records, TLS and domain expiry) with CI `--fail-on <severity>` exit-code gating
 - persists findings with lifecycle tracking (acknowledge, resolve, auto-resolve)
+- exports a self-contained single-file executive HTML/Markdown/JSON report (`balebos report --format html`) with zero external build dependencies
+- imports first-party DNS zone exports (BIND, Cloudflare, AWS Route 53) to reconcile declared vs observed infrastructure (Shadow IT, dead records, DNS mismatches)
+- ships scheduled CI/CD drift-monitoring templates for Bitbucket Pipelines and GitLab CI (`docs/ci/`) with `--fail-on-drift` and `--fail-on <severity>` gates
 - exports an interactive static web dashboard for stakeholders
 
 ## Quick Start
@@ -135,13 +138,19 @@ balebos probe http example.com              # Check HTTP status
 balebos ui                                  # Launch interactive dashboard
 ```
 
-**Risk, hygiene and CI findings gate:**
+**Risk, hygiene, reporting and CI gates:**
 ```bash
 balebos finding run                         # Run hygiene & operational checks and persist findings
 balebos finding run --fail-on high          # Fail CI (exit 20) if any open High/Critical finding exists
+balebos drift --within 24 --format markdown --fail-on-drift
+balebos report --format html -o report.html # Self-contained single-file HTML executive report
+balebos import zone --format bind --input zone.db --save
 balebos risk report                         # Show prioritised risk assessment
 balebos finding list --severity high        # List critical issues
 ```
+
+> Ready-to-use scheduled pipeline templates for **Bitbucket Pipelines** and
+> **GitLab CI/CD** live under [`docs/ci/`](docs/ci/README.md).
 
 **Local MCP server (read-only over stdio):**
 ```bash
