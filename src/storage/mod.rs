@@ -9,6 +9,45 @@ pub use self::sqlite::SqliteStorage;
 use crate::error::Result;
 use serde::Serialize;
 
+/// Supported storage export and import formats.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Json,
+    Csv,
+    Parquet,
+}
+
+impl ExportFormat {
+    pub fn all() -> &'static [ExportFormat] {
+        &[ExportFormat::Json, ExportFormat::Csv, ExportFormat::Parquet]
+    }
+
+    pub fn title(&self) -> &'static str {
+        match self {
+            ExportFormat::Json => "JSON",
+            ExportFormat::Csv => "CSV",
+            ExportFormat::Parquet => "Parquet",
+        }
+    }
+
+    pub fn extension(&self) -> &'static str {
+        match self {
+            ExportFormat::Json => "json",
+            ExportFormat::Csv => "csv",
+            ExportFormat::Parquet => "parquet",
+        }
+    }
+
+    pub fn from_extension(ext: &str) -> Option<Self> {
+        match ext.to_lowercase().as_str() {
+            "json" => Some(ExportFormat::Json),
+            "csv" => Some(ExportFormat::Csv),
+            "parquet" => Some(ExportFormat::Parquet),
+            _ => None,
+        }
+    }
+}
+
 pub trait StorageEngine: Send + Sync {
     fn name(&self) -> String;
     fn save_string(&self, json: &str) -> Result<()>;
@@ -27,7 +66,7 @@ pub trait StorageEngine: Send + Sync {
     }
 
     /// Export all data to a file in specified format
-    fn export_to_file(&self, _path: &str, _format: crate::tui::app::ExportFormat) -> Result<usize> {
+    fn export_to_file(&self, _path: &str, _format: ExportFormat) -> Result<usize> {
         // Default implementation - override in concrete storage
         Err(crate::error::BalebosError::Storage(
             crate::error::StorageError::Io(std::io::Error::new(
@@ -38,11 +77,7 @@ pub trait StorageEngine: Send + Sync {
     }
 
     /// Import data from a file
-    fn import_from_file(
-        &self,
-        _path: &str,
-        _format: crate::tui::app::ExportFormat,
-    ) -> Result<usize> {
+    fn import_from_file(&self, _path: &str, _format: ExportFormat) -> Result<usize> {
         // Default implementation - override in concrete storage
         Err(crate::error::BalebosError::Storage(
             crate::error::StorageError::Io(std::io::Error::new(

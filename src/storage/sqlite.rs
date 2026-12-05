@@ -517,7 +517,7 @@ impl StorageEngine for SqliteStorage {
         Ok(())
     }
 
-    fn export_to_file(&self, path: &str, format: crate::tui::app::ExportFormat) -> Result<usize> {
+    fn export_to_file(&self, path: &str, format: crate::storage::ExportFormat) -> Result<usize> {
         let records = self.read_all_records()?;
         let lines: Vec<String> = {
             // Re-export the raw bodies: storage keeps them verbatim, so
@@ -536,11 +536,11 @@ impl StorageEngine for SqliteStorage {
         };
 
         match format {
-            crate::tui::app::ExportFormat::Json => {
+            crate::storage::ExportFormat::Json => {
                 std::fs::write(path, lines.join("\n"))?;
                 Ok(lines.len())
             }
-            crate::tui::app::ExportFormat::Csv => {
+            crate::storage::ExportFormat::Csv => {
                 let mut wtr = csv::Writer::from_path(path)
                     .map_err(|e| io_other(format!("CSV writer error: {e}")))?;
                 wtr.write_record([
@@ -577,15 +577,15 @@ impl StorageEngine for SqliteStorage {
                 let _ = records;
                 Ok(lines.len())
             }
-            crate::tui::app::ExportFormat::Parquet => Err(io_other(
+            crate::storage::ExportFormat::Parquet => Err(io_other(
                 "Parquet export requires the parquet-archive feature",
             )),
         }
     }
 
-    fn import_from_file(&self, path: &str, format: crate::tui::app::ExportFormat) -> Result<usize> {
+    fn import_from_file(&self, path: &str, format: crate::storage::ExportFormat) -> Result<usize> {
         match format {
-            crate::tui::app::ExportFormat::Json => {
+            crate::storage::ExportFormat::Json => {
                 let content = std::fs::read_to_string(path)?;
                 let lines: Vec<String> = content
                     .lines()
@@ -597,7 +597,7 @@ impl StorageEngine for SqliteStorage {
                 self.save_string_batch(&lines)?;
                 Ok(lines.len())
             }
-            crate::tui::app::ExportFormat::Csv => {
+            crate::storage::ExportFormat::Csv => {
                 let mut rdr = csv::Reader::from_path(path)
                     .map_err(|e| io_other(format!("CSV reader error: {e}")))?;
                 let headers = rdr
@@ -626,7 +626,7 @@ impl StorageEngine for SqliteStorage {
                 self.save_string_batch(&batch)?;
                 Ok(count)
             }
-            crate::tui::app::ExportFormat::Parquet => Err(io_other(
+            crate::storage::ExportFormat::Parquet => Err(io_other(
                 "Parquet import requires the parquet-archive feature",
             )),
         }
