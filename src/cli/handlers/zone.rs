@@ -22,7 +22,7 @@ pub fn cmd_import_zone(
 ) {
     let Some(format) = ZoneFormat::parse(format_raw) else {
         eprintln!(
-            "Unsupported zone format '{format_raw}'. Expected one of: bind, cloudflare, route53"
+            "Unsupported zone format '{format_raw}'. Expected one of: bind, cloudflare, route53, terraform"
         );
         process::exit(EXIT_INVALID_ARGUMENT);
     };
