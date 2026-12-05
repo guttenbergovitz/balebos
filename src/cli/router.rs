@@ -122,6 +122,13 @@ pub enum Command {
         json: bool,
     },
     Mcp,
+    ImportZone {
+        format: String,
+        input_file: String,
+        origin: Option<String>,
+        save: bool,
+        json: bool,
+    },
 }
 
 pub enum ReportFormat {
@@ -428,6 +435,21 @@ pub fn parse_command() -> Option<Command> {
             Some(Command::Doctor { json })
         }
         "mcp" => Some(Command::Mcp),
+        "import" if args.get(2).is_some_and(|a| a == "zone") => {
+            let format =
+                find_flag_value(args.as_slice(), "--format").unwrap_or_else(|| "bind".to_string());
+            let input_file = find_flag_value(args.as_slice(), "--input")?;
+            let origin = find_flag_value(args.as_slice(), "--origin");
+            let save = args.iter().any(|a| a == "--save");
+            let json = args.iter().any(|a| a == "--json");
+            Some(Command::ImportZone {
+                format,
+                input_file,
+                origin,
+                save,
+                json,
+            })
+        }
         "discovery" if args.get(2).is_some_and(|a| a == "report") => {
             let json = args.iter().any(|a| a == "--json");
             Some(Command::DiscoveryReport { json })

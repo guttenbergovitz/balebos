@@ -365,6 +365,20 @@ fn main() {
                 process::exit(EXIT_GENERAL_ERROR);
             }
         }
+        Command::ImportZone {
+            format,
+            input_file,
+            origin,
+            save,
+            json,
+        } => handlers::zone::cmd_import_zone(
+            &format,
+            &input_file,
+            origin.as_deref(),
+            save,
+            json,
+            &storage,
+        ),
     }
 
     // Flush buffered records before exit.

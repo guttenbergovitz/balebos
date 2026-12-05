@@ -16,3 +16,4 @@ pub mod services;
 pub mod tag;
 pub mod ui;
 pub mod web;
+pub mod zone;
