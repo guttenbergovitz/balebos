@@ -488,14 +488,16 @@ pub fn load_tui_model_from_records(records: &crate::storage::reader::Records) ->
         let project = build_project_context(&item.name);
         let registration = get_registration(&item.name);
         let hosting = hosting_map.get(&item.name).map(|(_, h)| h.clone());
-        assets_map.entry(item.name.clone()).or_insert(AssetState {
-            name: item.name.clone(),
-            latest_dns: None,
-            latest_http: None,
-            registration,
-            project,
-            hosting,
-        });
+        assets_map
+            .entry(item.name.clone())
+            .or_insert_with(|| AssetState {
+                name: item.name.clone(),
+                latest_dns: None,
+                latest_http: None,
+                registration,
+                project,
+                hosting,
+            });
     }
 
     for dns in &records.dns_observations {

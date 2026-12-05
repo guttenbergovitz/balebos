@@ -176,7 +176,7 @@ pub fn migrate_legacy_parquet(
     // state plus this run's tallies. This holds on first runs, re-runs and
     // resumes alike.
     let (by_type, quarantined) = storage.table_counts()?;
-    let mut expected_types = pre_types.clone();
+    let mut expected_types = pre_types;
     for (record_type, count) in &report.imported {
         *expected_types.entry(record_type.clone()).or_insert(0) += count;
     }
@@ -196,6 +196,7 @@ pub fn migrate_legacy_parquet(
 }
 
 #[cfg(all(test, feature = "parquet-archive"))]
+#[allow(clippy::unwrap_used)]
 mod tests {
     use super::*;
 
@@ -212,7 +213,7 @@ mod tests {
             false,
         )]));
         let batch = arrow_array::RecordBatch::try_new(
-            schema.clone(),
+            std::sync::Arc::clone(&schema),
             vec![std::sync::Arc::new(StringArray::from(rows.to_vec()))],
         )
         .unwrap();

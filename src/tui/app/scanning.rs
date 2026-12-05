@@ -44,13 +44,13 @@ impl App {
             });
         }
 
-        let storage = self.storage.clone();
-        let is_scanning = self.is_scanning.clone();
-        let scan_status = self.scan_status.clone();
+        let storage = std::sync::Arc::clone(&self.storage);
+        let is_scanning = std::sync::Arc::clone(&self.is_scanning);
+        let scan_status = std::sync::Arc::clone(&self.scan_status);
         let ignore_patterns = self.ignore_patterns.clone();
 
         std::thread::spawn(move || {
-            let scan_status_for_step = scan_status.clone();
+            let scan_status_for_step = std::sync::Arc::clone(&scan_status);
             let on_step = move |step: &str| {
                 let mut status = scan_status_for_step
                     .lock()
@@ -59,7 +59,7 @@ impl App {
                 status.timestamp = chrono::Utc::now();
             };
 
-            let scan_status_for_result = scan_status.clone();
+            let scan_status_for_result = std::sync::Arc::clone(&scan_status);
             let on_result = move |result: &crate::app::batch::ReconStepResult| {
                 let mut status = scan_status_for_result
                     .lock()
@@ -68,7 +68,7 @@ impl App {
                 status.timestamp = chrono::Utc::now();
             };
 
-            let scan_status_for_event = scan_status.clone();
+            let scan_status_for_event = std::sync::Arc::clone(&scan_status);
             let on_event = move |ev: crate::domain::scan_event::ScanEvent| {
                 let mut status = scan_status_for_event
                     .lock()

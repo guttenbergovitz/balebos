@@ -214,12 +214,12 @@ impl App {
         let project_id = self
             .role_assign_workflow
             .project
-            .ok_or(BalebosError::MissingField("project".to_string()))?;
+            .ok_or_else(|| BalebosError::MissingField("project".to_string()))?;
         let target_id_str = self
             .role_assign_workflow
             .target
             .as_ref()
-            .ok_or(BalebosError::MissingField("target".to_string()))?;
+            .ok_or_else(|| BalebosError::MissingField("target".to_string()))?;
 
         let person_id = target_id_str
             .parse::<crate::org::PersonId>()
@@ -299,12 +299,12 @@ impl App {
         let project_id = self
             .contractor_assign_workflow
             .project
-            .ok_or(BalebosError::MissingField("project".to_string()))?;
+            .ok_or_else(|| BalebosError::MissingField("project".to_string()))?;
         let company_id_str = self
             .contractor_assign_workflow
             .company
             .as_ref()
-            .ok_or(BalebosError::MissingField("company".to_string()))?;
+            .ok_or_else(|| BalebosError::MissingField("company".to_string()))?;
 
         let company_id = company_id_str
             .parse::<crate::org::CompanyId>()

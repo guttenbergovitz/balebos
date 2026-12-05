@@ -21,10 +21,40 @@ tasks:
     cmds:
       - cargo clippy --all-targets --locked -- -D warnings
 
+  lint:archive:
+    desc: Run Clippy with the optional parquet-archive feature enabled
+    cmds:
+      - cargo clippy --all-targets --locked --features parquet-archive -- -D warnings
+
   test:
     desc: Run the full test suite
     cmds:
-      - cargo test --locked
+      - cargo test --all-targets --locked
+
+  test:archive:
+    desc: Run the full test suite with the optional parquet-archive feature enabled
+    cmds:
+      - cargo test --all-targets --locked --features parquet-archive
+
+  nextest:
+    desc: Run the test suite with cargo-nextest (isolated processes)
+    cmds:
+      - cargo nextest run --all-targets --locked
+
+  deny:
+    desc: Check advisories, licences, bans and sources (requires cargo-deny)
+    cmds:
+      - cargo deny check
+
+  machete:
+    desc: Find unused dependencies (requires cargo-machete)
+    cmds:
+      - cargo machete
+
+  audit:
+    desc: Run cargo-audit security advisory check (requires cargo-audit)
+    cmds:
+      - cargo audit
 
   doc:
     desc: Build documentation, failing on broken links and warnings
@@ -40,6 +70,14 @@ tasks:
       - lint
       - doc
       - test
+
+  check:all:
+    desc: Run the engineering gate, parquet-archive feature checks, and release build
+    cmds:
+      - task: check
+      - task: lint:archive
+      - task: test:archive
+      - task: build:release
 
   build:
     desc: Build the binary
@@ -96,3 +134,8 @@ tasks:
     desc: Remove Balebos Docker images
     cmds:
       - docker rmi balebos || true
+
+  clean:
+    desc: Remove build artefacts
+    cmds:
+      - cargo clean
