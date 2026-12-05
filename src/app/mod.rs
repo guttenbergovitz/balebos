@@ -27,6 +27,7 @@ pub mod stats;
 pub mod status;
 pub mod tags;
 pub mod tree;
+pub mod zone_import;
 
 pub use self::asset::{
     display_lifecycle_info, display_lifecycle_summary, get_lifecycle_history, set_lifecycle,
