@@ -145,6 +145,9 @@ balebos finding run --fail-on high          # Fail CI (exit 20) if any open High
 balebos drift --within 24 --format markdown --fail-on-drift
 balebos report --format html -o report.html # Self-contained single-file HTML executive report
 balebos import zone --format bind --input zone.db --save
+balebos import terraform --input terraform.tfstate --save
+balebos export targets --format jsonl --live-only -o targets.jsonl
+balebos export targets --format urls        # Pipe live URLs into downstream tools (e.g. nzw)
 balebos risk report                         # Show prioritised risk assessment
 balebos finding list --severity high        # List critical issues
 ```
@@ -254,26 +257,11 @@ Legacy 1.x Parquet data imports losslessly: `balebos migrate [dir]` classifies e
 7. **Auto-resolve** - Findings automatically close when underlying issues are fixed
 8. **Operational monitoring** - Regular reports highlighting changes requiring attention
 9. **Non-destructive filtering** - Ignore patterns filter display without modifying stored data
-10. **Organizational context** - Assets linked to projects, companies, and brands for ownership tracking
+10. **Local grouping** - Lightweight tags, notes and lifecycle states for standalone workflows (legacy 1.x `org` hierarchies are retired per ADR 0008; see `docs/migration-v2.md`)
 
-### Organizational Model
+### Licence
 
-Balebos tracks ownership and responsibility through a hierarchical organizational model:
-
-```
-Brand (e.g., "Acme Corp")
-  └── Company (e.g., "Acme Deutschland GmbH")
-        └── Project (cost center / MPK)
-              └── Asset (domain/subdomain)
-```
-
-- **Brands** group related companies under a single umbrella
-- **Companies** are legal entities (internal or external contractors)
-- **Projects** are cost centers within a company
-- **Assets** are assigned to projects for ownership tracking
-- **Role assignments** link people or companies to projects (Owner, Manager, Technician)
-
-External contractors (companies without a brand) can be assigned to projects via role assignments but don't own projects directly.
+Released under the [MIT License](LICENSE).
 
 ### Domain Hierarchy Visualization
 
