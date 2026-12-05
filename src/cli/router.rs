@@ -45,7 +45,6 @@ pub enum Command {
     Web {
         output_dir: String,
     },
-    Org(OrgCommand),
     Tag(TagCommand),
     Finding(FindingCommand),
     Asset(AssetCommand),
@@ -160,49 +159,6 @@ pub struct ExportArgs {
     pub tag_filter: Option<String>,
 }
 
-/// Organizational management commands.
-pub enum OrgCommand {
-    PersonAdd {
-        first_name: String,
-        last_name: String,
-        email: String,
-    },
-    PersonList,
-    CompanyAdd {
-        name: String,
-        country: String,
-        /// Brand ID. None means external contractor.
-        brand_id: Option<String>,
-    },
-    CompanyList,
-    BrandAdd {
-        name: String,
-    },
-    BrandList,
-    ProjectAdd {
-        name: String,
-        company_id: String,
-    },
-    ProjectList,
-    AssignAsset {
-        host: String,
-        project_id: String,
-    },
-    AssignPerson {
-        person_id: String,
-        project_id: String,
-        role: String,
-    },
-    AssignCompany {
-        company_id: String,
-        project_id: String,
-        role: String,
-    },
-    Unassign {
-        host: String,
-    },
-}
-
 /// Tag management commands.
 pub enum TagCommand {
     Add {
@@ -286,6 +242,21 @@ pub enum AssetCommand {
         asset_name: String,
     },
     ListJunk,
+    OwnerSet {
+        asset_name: String,
+        owner: String,
+    },
+    NoteSet {
+        asset_name: String,
+        note: String,
+    },
+    ImportanceSet {
+        asset_name: String,
+        importance: u8,
+    },
+    MetaShow {
+        asset_name: String,
+    },
 }
 
 pub enum RiskCommand {
@@ -633,88 +604,10 @@ pub fn parse_command() -> Option<Command> {
                 _ => None,
             }
         }
-        "org" => parse_org_command(&args),
         "tag" => parse_tag_command(&args),
         "finding" => parse_finding_command(&args),
         "asset" => parse_asset_command(&args),
         "risk" => parse_risk_command(&args),
-        _ => None,
-    }
-}
-
-fn parse_org_command(args: &[String]) -> Option<Command> {
-    let entity = args.get(2)?;
-    let action = args.get(3)?;
-
-    match (entity.as_str(), action.as_str()) {
-        ("person", "add") => {
-            let first_name = args.get(4)?.clone();
-            let last_name = args.get(5)?.clone();
-            let email = args.get(6)?.clone();
-            Some(Command::Org(OrgCommand::PersonAdd {
-                first_name,
-                last_name,
-                email,
-            }))
-        }
-        ("person", "list") => Some(Command::Org(OrgCommand::PersonList)),
-        ("company", "add") => {
-            // balebos org company add "Name" "DE" [--brand <id>]
-            let name = args.get(4)?.clone();
-            let country = args.get(5)?.clone();
-            let brand_id = find_flag_value(args, "--brand");
-            Some(Command::Org(OrgCommand::CompanyAdd {
-                name,
-                country,
-                brand_id,
-            }))
-        }
-        ("company", "list") => Some(Command::Org(OrgCommand::CompanyList)),
-        ("brand", "add") => {
-            let name = args.get(4)?.clone();
-            Some(Command::Org(OrgCommand::BrandAdd { name }))
-        }
-        ("brand", "list") => Some(Command::Org(OrgCommand::BrandList)),
-        ("project", "add") => {
-            // balebos org project add "Name" --company <id>
-            let name = args.get(4)?.clone();
-            let company_id = find_flag_value(args, "--company")?;
-            Some(Command::Org(OrgCommand::ProjectAdd { name, company_id }))
-        }
-        ("project", "list") => Some(Command::Org(OrgCommand::ProjectList)),
-        ("assign", "asset") => {
-            // balebos org assign asset <host> --project <id>
-            let host = args.get(4)?.clone();
-            let project_id = find_flag_value(args, "--project")?;
-            Some(Command::Org(OrgCommand::AssignAsset { host, project_id }))
-        }
-        ("assign", "person") => {
-            // balebos org assign person <person_id> --project <id> --role <role>
-            let person_id = args.get(4)?.clone();
-            let project_id = find_flag_value(args, "--project")?;
-            let role = find_flag_value(args, "--role")?;
-            Some(Command::Org(OrgCommand::AssignPerson {
-                person_id,
-                project_id,
-                role,
-            }))
-        }
-        ("assign", "company") => {
-            // balebos org assign company <company_id> --project <id> --role <role>
-            let company_id = args.get(4)?.clone();
-            let project_id = find_flag_value(args, "--project")?;
-            let role = find_flag_value(args, "--role")?;
-            Some(Command::Org(OrgCommand::AssignCompany {
-                company_id,
-                project_id,
-                role,
-            }))
-        }
-        ("unassign", _) => {
-            // balebos org unassign <host>
-            let host = action.clone();
-            Some(Command::Org(OrgCommand::Unassign { host }))
-        }
         _ => None,
     }
 }
@@ -904,6 +797,28 @@ fn parse_asset_command(args: &[String]) -> Option<Command> {
             Some(Command::Asset(AssetCommand::Unjunk { asset_name }))
         }
         "list-junk" => Some(Command::Asset(AssetCommand::ListJunk)),
+        "owner" if args.get(3).is_some_and(|a| a == "set") => {
+            let asset_name = args.get(4)?.clone();
+            let owner = args.get(5)?.clone();
+            Some(Command::Asset(AssetCommand::OwnerSet { asset_name, owner }))
+        }
+        "note" if args.get(3).is_some_and(|a| a == "set") => {
+            let asset_name = args.get(4)?.clone();
+            let note = args.get(5)?.clone();
+            Some(Command::Asset(AssetCommand::NoteSet { asset_name, note }))
+        }
+        "importance" if args.get(3).is_some_and(|a| a == "set") => {
+            let asset_name = args.get(4)?.clone();
+            let importance = args.get(5)?.parse::<u8>().ok()?;
+            Some(Command::Asset(AssetCommand::ImportanceSet {
+                asset_name,
+                importance,
+            }))
+        }
+        "meta" if args.get(3).is_some_and(|a| a == "show") => {
+            let asset_name = args.get(4)?.clone();
+            Some(Command::Asset(AssetCommand::MetaShow { asset_name }))
+        }
         _ => None,
     }
 }

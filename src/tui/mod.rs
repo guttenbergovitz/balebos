@@ -4,7 +4,6 @@ pub mod quotes;
 pub mod state;
 pub mod tabs;
 pub mod ui;
-pub mod workflows;
 
 use crate::storage::StorageEngine;
 use crate::tui::app::{App, ExportFormat, InputMode, Tab};
@@ -68,14 +67,6 @@ fn run_loop<B: ratatui::backend::Backend<Error = io::Error>>(
                     InputMode::TagRemoving => handle_tag_removing_mode(app, key.code),
                     InputMode::TagRemovingSelecting => {
                         handle_tag_removing_selecting_mode(app, key.code)?
-                    }
-                    InputMode::OrgAdding(_) | InputMode::OrgEditing(_, _) => {
-                        handle_org_adding_mode(app, key.code)
-                    }
-                    InputMode::Assigning => handle_assigning_mode(app, key.code),
-                    InputMode::RoleAssigning(_) => handle_role_assigning_mode(app, key.code),
-                    InputMode::ContractorAssigning(_) => {
-                        handle_contractor_assigning_mode(app, key.code)
                     }
                     InputMode::AssetDetails => handle_asset_details_mode(app, key.code),
                     InputMode::LifecycleEditing => handle_lifecycle_editing_mode(app, key.code)?,
@@ -246,10 +237,6 @@ fn handle_inventory_keys(app: &mut App, code: KeyCode) {
         KeyCode::Char('s') => {
             app.start_rescan();
         }
-        KeyCode::Char('o') => {
-            // Assign selected asset to a project
-            app.start_assign_asset();
-        }
         KeyCode::Char('m') => {
             app.toggle_mark();
         }
@@ -326,92 +313,6 @@ fn handle_findings_keys(app: &mut App, code: KeyCode) {
         KeyCode::Char(' ') | KeyCode::Enter => {
             app.toggle_finding_expand();
         }
-        _ => {}
-    }
-}
-
-fn handle_contractor_assigning_mode(app: &mut App, code: KeyCode) {
-    use crate::org::ContractorRole;
-    use crate::tui::app::ContractorAssignStep;
-
-    match &app.input_mode {
-        InputMode::ContractorAssigning(ContractorAssignStep::SelectCompany) => match code {
-            KeyCode::Esc => app.input_mode = InputMode::Normal,
-            KeyCode::Down => app.org_select_next(),
-            KeyCode::Up => app.org_select_prev(),
-            KeyCode::Enter => {
-                let _ = app.contractor_assign_pick_company();
-            }
-            KeyCode::Char(c) => {
-                app.input.push(c);
-                app.update_contractor_assign_matches();
-            }
-            KeyCode::Backspace => {
-                app.input.pop();
-                app.update_contractor_assign_matches();
-            }
-            _ => {}
-        },
-        InputMode::ContractorAssigning(ContractorAssignStep::SelectRole) => match code {
-            KeyCode::Esc => {
-                app.input_mode = InputMode::ContractorAssigning(ContractorAssignStep::SelectCompany)
-            }
-            KeyCode::Char('d') => {
-                let _ = app.contractor_assign_submit(ContractorRole::Development);
-            }
-            KeyCode::Char('o') => {
-                let _ = app.contractor_assign_submit(ContractorRole::DevOps);
-            }
-            KeyCode::Char('g') => {
-                let _ = app.contractor_assign_submit(ContractorRole::Design);
-            }
-            KeyCode::Char('c') => {
-                let _ = app.contractor_assign_submit(ContractorRole::Consultancy);
-            }
-            KeyCode::Char('s') => {
-                let _ = app.contractor_assign_submit(ContractorRole::Security);
-            }
-            _ => {}
-        },
-        _ => {}
-    }
-}
-
-fn handle_role_assigning_mode(app: &mut App, code: KeyCode) {
-    use crate::org::Role;
-    use crate::tui::app::RoleAssignStep;
-
-    match &app.input_mode {
-        InputMode::RoleAssigning(RoleAssignStep::SelectTarget) => match code {
-            KeyCode::Esc => app.input_mode = InputMode::Normal,
-            KeyCode::Down => app.org_select_next(),
-            KeyCode::Up => app.org_select_prev(),
-            KeyCode::Enter => {
-                let _ = app.role_assign_pick_target();
-            }
-            KeyCode::Char(c) => {
-                app.input.push(c);
-                app.update_role_assign_matches();
-            }
-            KeyCode::Backspace => {
-                app.input.pop();
-                app.update_role_assign_matches();
-            }
-            _ => {}
-        },
-        InputMode::RoleAssigning(RoleAssignStep::SelectRole) => match code {
-            KeyCode::Esc => app.input_mode = InputMode::RoleAssigning(RoleAssignStep::SelectTarget),
-            KeyCode::Char('o') => {
-                let _ = app.role_assign_submit(Role::Owner);
-            }
-            KeyCode::Char('m') => {
-                let _ = app.role_assign_submit(Role::Manager);
-            }
-            KeyCode::Char('t') => {
-                let _ = app.role_assign_submit(Role::Technician);
-            }
-            _ => {}
-        },
         _ => {}
     }
 }
@@ -560,76 +461,6 @@ fn handle_tag_removing_selecting_mode(app: &mut App, code: KeyCode) -> crate::er
         _ => {}
     }
     Ok(())
-}
-
-fn handle_org_adding_mode(app: &mut App, code: KeyCode) {
-    match code {
-        KeyCode::Esc => {
-            app.cancel_form();
-        }
-        KeyCode::Tab => {
-            app.form_next_field();
-        }
-        KeyCode::BackTab => {
-            app.form_prev_field();
-        }
-        KeyCode::Down => {
-            if !app.form.select_matches.is_empty() {
-                app.org_select_next();
-            } else {
-                app.form_next_field();
-            }
-        }
-        KeyCode::Up => {
-            if !app.form.select_matches.is_empty() {
-                app.org_select_prev();
-            } else {
-                app.form_prev_field();
-            }
-        }
-        KeyCode::Enter => {
-            // Submit form or pick from list
-            let _ = app.submit_org_form();
-        }
-        KeyCode::Char(c) => {
-            app.form_push_char(c);
-        }
-        KeyCode::Backspace => {
-            app.form_pop_char();
-        }
-        _ => {}
-    }
-}
-
-fn handle_assigning_mode(app: &mut App, code: KeyCode) {
-    match code {
-        KeyCode::Esc => {
-            app.input_mode = InputMode::Normal;
-            app.input.clear();
-            app.form.select_index = None;
-            app.form.select_matches.clear();
-        }
-        KeyCode::Enter => {
-            let _ = app.submit_asset_assignment();
-        }
-        KeyCode::Down => {
-            if !app.form.select_matches.is_empty() {
-                app.org_select_next();
-            }
-        }
-        KeyCode::Up => {
-            if !app.form.select_matches.is_empty() {
-                app.org_select_prev();
-            }
-        }
-        KeyCode::Char(c) => {
-            app.assign_push_char(c);
-        }
-        KeyCode::Backspace => {
-            app.assign_pop_char();
-        }
-        _ => {}
-    }
 }
 
 fn handle_asset_details_mode(app: &mut App, code: KeyCode) {

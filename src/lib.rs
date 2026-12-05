@@ -10,6 +10,5 @@ pub mod hosting;
 pub mod ignore;
 pub mod inventory;
 pub mod mcp;
-pub mod org;
 pub mod storage;
 pub mod tui;

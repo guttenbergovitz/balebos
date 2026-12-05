@@ -12,7 +12,6 @@ pub mod html_report;
 pub mod hygiene;
 pub mod list;
 pub mod metrics;
-pub mod org;
 pub mod pivot;
 pub mod probe;
 pub mod references;

@@ -69,6 +69,9 @@ pub struct TargetExportRecord {
     pub dns_aaaa: Vec<String>,
     pub dns_cname: Vec<String>,
     pub hosting: Option<String>,
+    pub owner: Option<String>,
+    pub note: Option<String>,
+    pub importance: Option<u8>,
     pub tags: Vec<String>,
     pub open_findings_count: usize,
     pub highest_severity: Option<FindingSeverity>,
@@ -162,6 +165,7 @@ pub fn build_target_exports(
             tags_by_asset.entry(norm).or_default().insert(t.tag.clone());
         }
     }
+    let metadata_by_asset = crate::domain::project_asset_metadata(&records.asset_metadata);
 
     let resolved_ids: HashSet<&String> = records
         .finding_events
@@ -230,6 +234,9 @@ pub fn build_target_exports(
             dns_aaaa: dns.map(|d| d.aaaa.clone()).unwrap_or_default(),
             dns_cname: dns.map(|d| d.cname.clone()).unwrap_or_default(),
             hosting,
+            owner: metadata_by_asset.get(&target).and_then(|m| m.owner.clone()),
+            note: metadata_by_asset.get(&target).and_then(|m| m.note.clone()),
+            importance: metadata_by_asset.get(&target).and_then(|m| m.importance),
             tags: tags_by_asset
                 .get(&target)
                 .map(|s| s.iter().cloned().collect())

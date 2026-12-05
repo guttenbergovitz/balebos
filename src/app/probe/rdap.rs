@@ -1,7 +1,7 @@
 use super::process;
 use crate::domain::normalize::registrable_domain;
+use crate::domain::{DomainContact, DomainRegistrationRecord};
 use crate::error::{ProbeError, Result};
-use crate::org::{DomainContact, DomainRegistrationRecord};
 use crate::storage::{StorageEngine, StorageEngineExt};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use serde::Deserialize;

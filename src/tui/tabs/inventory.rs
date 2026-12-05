@@ -634,43 +634,25 @@ pub fn build_details_text(asset: &AssetState, app: &App) -> Vec<Line<'static>> {
     // Organization Details
     text.push(Line::from(""));
     text.push(Line::from(Span::styled(
-        "Organization:",
+        "Local Metadata:",
         Style::default()
             .fg(Color::Cyan)
             .add_modifier(Modifier::UNDERLINED),
     )));
 
-    if let Some(project) = &asset.project {
-        text.push(Line::from(format!("  Project: {}", project.project_name)));
-        if !project.brand_name.is_empty() {
-            text.push(Line::from(format!("  Brand:   {}", project.brand_name)));
+    if let Some(meta) = &asset.metadata {
+        if let Some(owner) = &meta.owner {
+            text.push(Line::from(format!("  Owner:      {owner}")));
         }
-        if !project.company_name.is_empty() {
-            text.push(Line::from(format!("  Company: {}", project.company_name)));
+        if let Some(imp) = meta.importance {
+            text.push(Line::from(format!("  Importance: {imp}/5")));
         }
-
-        if !project.assigned_persons.is_empty() {
-            text.push(Line::from("  People:"));
-            for person in &project.assigned_persons {
-                text.push(Line::from(format!(
-                    "    - {} ({}) <{}>",
-                    person.name, person.role, person.email
-                )));
-            }
-        }
-
-        if !project.assigned_companies.is_empty() {
-            text.push(Line::from("  Companies:"));
-            for company in &project.assigned_companies {
-                text.push(Line::from(format!(
-                    "    - {} ({})",
-                    company.name, company.role
-                )));
-            }
+        if let Some(note) = &meta.note {
+            text.push(Line::from(format!("  Note:       {note}")));
         }
     } else {
         text.push(Line::from(Span::styled(
-            "  Not assigned",
+            "  No local metadata (use `balebos asset owner|note|importance set`)",
             Style::default().fg(Color::DarkGray),
         )));
     }

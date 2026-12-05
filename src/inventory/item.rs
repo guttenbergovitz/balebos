@@ -19,24 +19,10 @@ pub enum ItemType {
     AsnRecord,
     #[serde(rename = "hosting_detection")]
     HostingDetection,
-    #[serde(rename = "org_person")]
-    OrgPerson,
-    #[serde(rename = "org_company")]
-    OrgCompany,
-    #[serde(rename = "org_brand")]
-    OrgBrand,
-    #[serde(rename = "org_project")]
-    OrgProject,
-    #[serde(rename = "org_asset_assignment")]
-    OrgAssetAssignment,
-    #[serde(rename = "org_role_assignment")]
-    OrgRoleAssignment,
-    #[serde(rename = "org_contractor_assignment")]
-    OrgContractorAssignment,
-    #[serde(rename = "org_asset_importance")]
-    OrgAssetImportance,
     #[serde(rename = "org_domain_registration")]
     OrgDomainRegistration,
+    #[serde(rename = "asset_metadata")]
+    AssetMetadata,
     #[serde(rename = "asset_tag")]
     AssetTag,
     #[serde(rename = "finding")]
@@ -66,15 +52,8 @@ impl ItemType {
             ItemType::DnsRecord => "dns_record",
             ItemType::AsnRecord => "asn_record",
             ItemType::HostingDetection => "hosting_detection",
-            ItemType::OrgPerson => "org_person",
-            ItemType::OrgCompany => "org_company",
-            ItemType::OrgBrand => "org_brand",
-            ItemType::OrgProject => "org_project",
-            ItemType::OrgAssetAssignment => "org_asset_assignment",
-            ItemType::OrgRoleAssignment => "org_role_assignment",
-            ItemType::OrgContractorAssignment => "org_contractor_assignment",
-            ItemType::OrgAssetImportance => "org_asset_importance",
             ItemType::OrgDomainRegistration => "org_domain_registration",
+            ItemType::AssetMetadata => "asset_metadata",
             ItemType::AssetTag => "asset_tag",
             ItemType::Finding => "finding",
             ItemType::FindingEvent => "finding_event",
@@ -99,15 +78,8 @@ impl ItemType {
             "dns_record" => Some(ItemType::DnsRecord),
             "asn_record" => Some(ItemType::AsnRecord),
             "hosting_detection" => Some(ItemType::HostingDetection),
-            "org_person" => Some(ItemType::OrgPerson),
-            "org_company" => Some(ItemType::OrgCompany),
-            "org_brand" => Some(ItemType::OrgBrand),
-            "org_project" => Some(ItemType::OrgProject),
-            "org_asset_assignment" => Some(ItemType::OrgAssetAssignment),
-            "org_role_assignment" => Some(ItemType::OrgRoleAssignment),
-            "org_contractor_assignment" => Some(ItemType::OrgContractorAssignment),
-            "org_asset_importance" => Some(ItemType::OrgAssetImportance),
             "org_domain_registration" => Some(ItemType::OrgDomainRegistration),
+            "asset_metadata" => Some(ItemType::AssetMetadata),
             "asset_tag" => Some(ItemType::AssetTag),
             "finding" => Some(ItemType::Finding),
             "finding_event" => Some(ItemType::FindingEvent),
