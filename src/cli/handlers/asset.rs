@@ -6,9 +6,10 @@ use crate::app::{
     tags::{add_tag, get_junk_assets, JUNK_TAG},
 };
 use crate::cli::router::AssetCommand;
+use crate::domain::{project_asset_metadata, AssetMetadataRecord};
 use crate::exit_codes::*;
 use crate::inventory::AssetLifecycle;
-use crate::storage::StorageEngine;
+use crate::storage::{StorageEngine, StorageEngineExt};
 
 #[allow(dead_code)]
 pub fn cmd_asset(asset_cmd: AssetCommand, storage: &Arc<dyn StorageEngine>) {
@@ -144,6 +145,86 @@ pub fn cmd_asset(asset_cmd: AssetCommand, storage: &Arc<dyn StorageEngine>) {
                 for asset in &junk {
                     println!("  🗑  {}", asset);
                 }
+            }
+            process::exit(EXIT_SUCCESS);
+        }
+        AssetCommand::OwnerSet { asset_name, owner } => {
+            let rec = AssetMetadataRecord::set_owner(&asset_name, &owner);
+            match storage.save(&rec) {
+                Ok(()) => {
+                    println!("Owner set for '{}': {}", rec.asset_name, owner);
+                    let _ = storage.flush();
+                    process::exit(EXIT_SUCCESS);
+                }
+                Err(e) => {
+                    eprintln!("Error setting owner: {e}");
+                    process::exit(EXIT_STORAGE_ERROR);
+                }
+            }
+        }
+        AssetCommand::NoteSet { asset_name, note } => {
+            let rec = AssetMetadataRecord::set_note(&asset_name, &note);
+            match storage.save(&rec) {
+                Ok(()) => {
+                    println!("Note updated for '{}'", rec.asset_name);
+                    let _ = storage.flush();
+                    process::exit(EXIT_SUCCESS);
+                }
+                Err(e) => {
+                    eprintln!("Error setting note: {e}");
+                    process::exit(EXIT_STORAGE_ERROR);
+                }
+            }
+        }
+        AssetCommand::ImportanceSet {
+            asset_name,
+            importance,
+        } => {
+            let Some(rec) = AssetMetadataRecord::set_importance(&asset_name, importance) else {
+                eprintln!("Invalid importance '{importance}': expected an integer from 1 to 5");
+                process::exit(EXIT_INVALID_ARGUMENT);
+            };
+            match storage.save(&rec) {
+                Ok(()) => {
+                    println!("Importance set for '{}': {}/5", rec.asset_name, importance);
+                    let _ = storage.flush();
+                    process::exit(EXIT_SUCCESS);
+                }
+                Err(e) => {
+                    eprintln!("Error setting importance: {e}");
+                    process::exit(EXIT_STORAGE_ERROR);
+                }
+            }
+        }
+        AssetCommand::MetaShow { asset_name } => {
+            let records = match storage.read_records_by_types(&["asset_metadata"]) {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("Error reading metadata: {e}");
+                    process::exit(EXIT_STORAGE_ERROR);
+                }
+            };
+            let norm = crate::domain::normalize::normalize_fqdn(&asset_name);
+            let meta = project_asset_metadata(&records.asset_metadata);
+            match meta.get(&norm) {
+                Some(view) => {
+                    println!("Metadata for '{norm}':");
+                    println!(
+                        "  Owner:      {}",
+                        view.owner.as_deref().unwrap_or("(unset)")
+                    );
+                    println!(
+                        "  Importance: {}",
+                        view.importance
+                            .map(|i| format!("{i}/5"))
+                            .unwrap_or_else(|| "(unset)".to_string())
+                    );
+                    println!(
+                        "  Note:       {}",
+                        view.note.as_deref().unwrap_or("(unset)")
+                    );
+                }
+                None => println!("No metadata recorded for '{norm}'."),
             }
             process::exit(EXIT_SUCCESS);
         }

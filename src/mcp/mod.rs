@@ -645,6 +645,9 @@ fn build_asset_show(records: &Records, target: &str) -> Value {
         .map(|t| t.tag.as_str())
         .collect();
 
+    let metadata_map = crate::domain::project_asset_metadata(&records.asset_metadata);
+    let metadata = metadata_map.get(&norm);
+
     let open: Vec<&Finding> = open_findings(records)
         .into_iter()
         .filter(|f| normalize_fqdn(&f.target) == norm)
@@ -658,6 +661,7 @@ fn build_asset_show(records: &Records, target: &str) -> Value {
         "latest_http": latest_http,
         "latest_hosting": latest_hosting,
         "latest_registration": latest_registration,
+        "metadata": metadata,
         "tags": tags,
         "open_findings": open,
         "relationships": related

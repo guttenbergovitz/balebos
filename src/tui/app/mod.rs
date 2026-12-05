@@ -1,10 +1,8 @@
 //! TUI application state and logic.
 
-mod assignments;
 mod drift;
 mod findings;
 mod inventory;
-mod org_forms;
 mod scanning;
 mod tags;
 
@@ -13,11 +11,8 @@ use std::sync::{Arc, Mutex};
 use crate::error::BalebosError;
 
 use crate::storage::StorageEngine;
-use crate::tui::model::{load_tui_model_from_records, OrgModel, TuiModel};
-use crate::tui::state::{
-    DriftState, FindingsState, FormState, InventoryState, OrgState, ProjectsState,
-};
-use crate::tui::workflows::{ContractorAssignWorkflow, RoleAssignWorkflow};
+use crate::tui::model::{load_tui_model_from_records, TuiModel};
+use crate::tui::state::{DriftState, FindingsState, FormState, InventoryState};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
@@ -60,61 +55,6 @@ fn compute_coverage_from_records(records: &crate::storage::reader::Records) -> O
     Some(crate::app::snapshot::latest_scan_is_complete(records))
 }
 
-/// Type of entity being added in OrgAdding mode
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum OrgAddType {
-    Person,
-    Company,
-    Brand,
-    Project,
-}
-
-impl OrgAddType {
-    pub fn title(&self) -> &'static str {
-        match self {
-            OrgAddType::Person => "Add Person",
-            OrgAddType::Company => "Add Company",
-            OrgAddType::Brand => "Add Brand",
-            OrgAddType::Project => "Add Project",
-        }
-    }
-
-    pub fn fields(&self) -> &'static [&'static str] {
-        match self {
-            OrgAddType::Person => &["First Name", "Last Name", "Email", "Phone (optional)"],
-            OrgAddType::Company => &["Name", "Country Code", "Brand ID (empty=external)"],
-            OrgAddType::Brand => &["Name"],
-            OrgAddType::Project => &["Name", "Company ID", "Importance (1-5, optional)"],
-        }
-    }
-
-    pub fn is_id_field(&self, index: usize) -> bool {
-        match self {
-            OrgAddType::Company => index == 2,
-            OrgAddType::Project => index == 1,
-            _ => false,
-        }
-    }
-
-    pub fn get_candidates(&self, index: usize, app: &App) -> Vec<(String, String)> {
-        match self {
-            OrgAddType::Company if index == 2 => app
-                .org_model
-                .brands
-                .iter()
-                .map(|b| (b.name.clone(), b.id.to_string()))
-                .collect(),
-            OrgAddType::Project if index == 1 => app
-                .org_model
-                .companies
-                .iter()
-                .map(|c| (c.name.clone(), c.id.to_string()))
-                .collect(),
-            _ => Vec::new(),
-        }
-    }
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum InputMode {
     #[default]
@@ -125,12 +65,7 @@ pub enum InputMode {
     TagSelecting,         // Selecting existing tag to add to asset
     TagFilterSelecting,   // Selecting tag for filtering view
     TagRemoving,          // Manual tag removal (typing)
-    TagRemovingSelecting, // NEW: Selecting tag to remove from asset
-    OrgAdding(OrgAddType),
-    OrgEditing(OrgAddType, usize), // (type, selected_index)
-    Assigning,
-    RoleAssigning(RoleAssignStep),
-    ContractorAssigning(ContractorAssignStep),
+    TagRemovingSelecting, // Selecting tag to remove from asset
     AssetDetails,
     LifecycleEditing, // Editing asset lifecycle state
     ResetFilters,     // Confirmation modal for resetting all filters
@@ -139,9 +74,8 @@ pub enum InputMode {
     Help,             // Contextual help modal (?)
 }
 
-// Re-export storage export format and workflow step types for convenience
+// Re-export storage export format for convenience
 pub use crate::storage::ExportFormat;
-pub use crate::tui::workflows::{ContractorAssignStep, RoleAssignStep};
 
 /// Detailed scan state for TUI status bar and Runs view.
 #[derive(Clone)]
@@ -344,7 +278,6 @@ impl ScanState {
 /// Visible items in Inventory table (tree structure)
 pub struct App {
     pub model: TuiModel,
-    pub org_model: OrgModel,
     /// Latest scan coverage: None = no scan report yet, Some(false) =
     /// incomplete (absences are not verified change).
     pub coverage_complete: Option<bool>,
@@ -357,8 +290,6 @@ pub struct App {
 
     // Composed state components
     pub inventory: InventoryState,
-    pub organization: OrgState,
-    pub projects: ProjectsState,
     pub findings: FindingsState,
     pub drift: DriftState,
 
@@ -367,12 +298,8 @@ pub struct App {
     pub filter: String,
     pub input_mode: InputMode,
 
-    // Form state for OrgAdding mode
+    // Modal form state
     pub form: FormState,
-
-    // Workflow states for complex multi-step operations
-    pub role_assign_workflow: RoleAssignWorkflow,
-    pub contractor_assign_workflow: ContractorAssignWorkflow,
 
     pub asset_details_scroll: u16,
 
@@ -398,14 +325,12 @@ impl App {
     pub fn new(storage: Arc<dyn StorageEngine>) -> Result<Self, BalebosError> {
         let records = storage.read_all_records()?;
         let model = load_tui_model_from_records(&records);
-        let org_model = OrgModel::load_from_records(&records);
         let ignore_patterns = crate::ignore::load_ignore_patterns("balebos.ignore");
         let coverage = compute_coverage_from_records(&records);
         let relationships = crate::app::relationships::project_relationships(&records);
 
         let mut app = Self {
             model,
-            org_model,
             coverage_complete: coverage,
             relationships,
             storage,
@@ -416,8 +341,6 @@ impl App {
 
             // State components
             inventory: InventoryState::new(),
-            organization: OrgState::new(),
-            projects: ProjectsState::new(),
             findings: FindingsState::new(),
             drift: DriftState::default(),
 
@@ -428,10 +351,6 @@ impl App {
 
             // Form state
             form: FormState::new(0),
-
-            // Workflow states
-            role_assign_workflow: RoleAssignWorkflow::new(),
-            contractor_assign_workflow: ContractorAssignWorkflow::new(),
 
             asset_details_scroll: 0,
 
@@ -456,7 +375,6 @@ impl App {
         app.load_findings_from_records(&records);
         app.load_drift_from_records(&records);
         app.update_visible_items();
-        app.update_org_selection();
 
         if !app.inventory.visible_items.is_empty() {
             app.inventory.table_state.select(Some(0));
@@ -468,7 +386,6 @@ impl App {
     pub fn refresh(&mut self) -> Result<(), BalebosError> {
         let records = self.storage.read_all_records()?;
         self.model = load_tui_model_from_records(&records);
-        self.org_model = OrgModel::load_from_records(&records);
         self.coverage_complete = compute_coverage_from_records(&records);
         self.relationships = crate::app::relationships::project_relationships(&records);
         self.load_findings_from_records(&records);
@@ -476,13 +393,11 @@ impl App {
             self.load_drift_from_records(&records);
         }
         self.update_visible_items();
-        self.update_org_selection();
         Ok(())
     }
 
     pub fn set_tab(&mut self, tab: Tab) {
         self.active_tab = tab;
-        self.update_org_selection();
     }
 
     pub fn next_tab(&mut self) {

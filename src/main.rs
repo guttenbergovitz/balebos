@@ -61,26 +61,11 @@ fn print_usage() {
     eprintln!("  balebos tag list-tags              - List all unique tag names");
     eprintln!("  balebos tag by-tag <tag>           - List all assets with a specific tag");
     eprintln!();
-    eprintln!("Organizational management:");
-    eprintln!("  balebos org person add <first> <last> <email>  - Add a person");
-    eprintln!("  balebos org person list                        - List all persons");
-    eprintln!(
-        "  balebos org company add <name> <country>       - Add a company (ISO 3166-1 alpha-2)"
-    );
-    eprintln!("  balebos org company list                       - List all companies");
-    eprintln!("  balebos org brand add <name>                   - Add a brand");
-    eprintln!("  balebos org brand list                         - List all brands");
-    eprintln!("  balebos org project add <name> --company <id>");
-    eprintln!("                                                 - Add a project");
-    eprintln!("  balebos org project list                       - List all projects");
-    eprintln!("  balebos org assign asset <host> --project <id> - Assign asset to project");
-    eprintln!("  balebos org assign person <id> --project <id> --role <role>");
-    eprintln!("                                                 - Assign person to project");
-    eprintln!("  balebos org assign company <id> --project <id> --role <role>");
-    eprintln!("                                                 - Assign company to project");
-    eprintln!("  balebos org unassign <host>                    - Unassign asset from project");
-    eprintln!();
-    eprintln!("Asset lifecycle management:");
+    eprintln!("Asset metadata and lifecycle:");
+    eprintln!("  balebos asset owner set <asset> <owner>        - Set local owner reference");
+    eprintln!("  balebos asset note set <asset> <note>          - Set operator note");
+    eprintln!("  balebos asset importance set <asset> <1-5>     - Set asset importance (1-5)");
+    eprintln!("  balebos asset meta show <asset>                - Show local asset metadata");
     eprintln!("  balebos asset lifecycle set <asset> <state> [--reason <text>]");
     eprintln!("                                     - Set asset lifecycle state");
     eprintln!("                                     - States: active, under_review, deprecated, decommissioned, abandoned");
@@ -192,7 +177,6 @@ fn main() {
         }
         Command::Ui => handlers::ui::cmd_ui(Arc::clone(&storage)),
         Command::Web { output_dir } => handlers::web::cmd_web_export(&output_dir, &storage),
-        Command::Org(org_cmd) => handlers::org::cmd_org(org_cmd, &storage),
         Command::Tag(tag_cmd) => handlers::tag::cmd_tag(tag_cmd, &storage),
         Command::Finding(finding_cmd) => {
             handlers::finding::cmd_finding(finding_cmd, &storage, &ignore_patterns)

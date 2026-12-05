@@ -1,13 +1,9 @@
 use crate::app::finding::{Finding, FindingEvent};
 use crate::app::probe::{AsnObservation, DnsObservation, HostingObservation, HttpObservation};
+use crate::domain::{AssetMetadataRecord, DomainRegistrationRecord};
 use crate::error::Result;
 use crate::inventory::LifecycleEvent;
 use crate::inventory::{AssetTag, InventoryItem, ItemType};
-use crate::org::{
-    AssetAssignmentRecord, AssetImportanceRecord, BrandRecord, CompanyRecord,
-    DomainRegistrationRecord, ExternalContractorAssignment, PersonRecord, ProjectRecord,
-    RoleAssignmentRecord,
-};
 use std::fs::File;
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -46,15 +42,7 @@ pub struct Records {
     pub asset_tags: Vec<AssetTag>,
     pub findings: Vec<Finding>,
     pub finding_events: Vec<FindingEvent>,
-    // Organizational records
-    pub persons: Vec<PersonRecord>,
-    pub companies: Vec<CompanyRecord>,
-    pub brands: Vec<BrandRecord>,
-    pub projects: Vec<ProjectRecord>,
-    pub asset_assignments: Vec<AssetAssignmentRecord>,
-    pub role_assignments: Vec<RoleAssignmentRecord>,
-    pub contractor_assignments: Vec<ExternalContractorAssignment>,
-    pub asset_importances: Vec<AssetImportanceRecord>,
+    pub asset_metadata: Vec<AssetMetadataRecord>,
     pub domain_registrations: Vec<DomainRegistrationRecord>,
     pub lifecycle_events: Vec<LifecycleEvent>,
     /// Per-scan coverage reports (ADR 0005).
@@ -139,19 +127,10 @@ pub fn parse_records<I: Iterator<Item = String>>(lines: I) -> Result<Records> {
             ItemType::DnsRecord => try_parse!(DnsObservation, dns_observations),
             ItemType::AsnRecord => try_parse!(AsnObservation, asn_observations),
             ItemType::HostingDetection => try_parse!(HostingObservation, hosting_observations),
-            ItemType::OrgPerson => try_parse!(PersonRecord, persons),
-            ItemType::OrgCompany => try_parse!(CompanyRecord, companies),
-            ItemType::OrgBrand => try_parse!(BrandRecord, brands),
-            ItemType::OrgProject => try_parse!(ProjectRecord, projects),
-            ItemType::OrgAssetAssignment => try_parse!(AssetAssignmentRecord, asset_assignments),
-            ItemType::OrgRoleAssignment => try_parse!(RoleAssignmentRecord, role_assignments),
-            ItemType::OrgContractorAssignment => {
-                try_parse!(ExternalContractorAssignment, contractor_assignments)
-            }
-            ItemType::OrgAssetImportance => try_parse!(AssetImportanceRecord, asset_importances),
             ItemType::OrgDomainRegistration => {
                 try_parse!(DomainRegistrationRecord, domain_registrations)
             }
+            ItemType::AssetMetadata => try_parse!(AssetMetadataRecord, asset_metadata),
             ItemType::AssetTag => try_parse!(AssetTag, asset_tags),
             ItemType::Finding => try_parse!(Finding, findings),
             ItemType::FindingEvent => try_parse!(FindingEvent, finding_events),

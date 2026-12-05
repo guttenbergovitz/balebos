@@ -47,6 +47,8 @@ pub struct AssetSummaryRow {
     pub tls_not_after: Option<String>,
     pub hosting: Option<String>,
     pub dns_summary: String,
+    pub owner: Option<String>,
+    pub importance: Option<u8>,
     pub tags: Vec<String>,
 }
 
@@ -215,6 +217,7 @@ pub fn build_executive_report(
             tags_by_asset.entry(norm).or_default().insert(t.tag.clone());
         }
     }
+    let metadata_by_asset = crate::domain::project_asset_metadata(&records.asset_metadata);
 
     let assets: Vec<AssetSummaryRow> = asset_kinds
         .into_iter()
@@ -267,6 +270,8 @@ pub fn build_executive_report(
                     .map(|t| t.not_after.format("%Y-%m-%d").to_string()),
                 hosting,
                 dns_summary,
+                owner: metadata_by_asset.get(&name).and_then(|m| m.owner.clone()),
+                importance: metadata_by_asset.get(&name).and_then(|m| m.importance),
                 tags: tags_by_asset
                     .get(&name)
                     .map(|s| s.iter().cloned().collect())
@@ -492,14 +497,23 @@ pub fn render_html(report: &ExecutiveReport) -> String {
                 .as_deref()
                 .map(html_escape)
                 .unwrap_or_else(|| "—".to_string());
-            let tags_cell = if a.tags.is_empty() {
+            let mut tag_parts: Vec<String> = Vec::new();
+            if let Some(owner) = &a.owner {
+                tag_parts.push(format!(
+                    "<span class=\"tag\">owner:{}</span>",
+                    html_escape(owner)
+                ));
+            }
+            if let Some(imp) = a.importance {
+                tag_parts.push(format!("<span class=\"tag\">imp:{imp}/5</span>"));
+            }
+            for t in &a.tags {
+                tag_parts.push(format!("<span class=\"tag\">{}</span>", html_escape(t)));
+            }
+            let tags_cell = if tag_parts.is_empty() {
                 "—".to_string()
             } else {
-                a.tags
-                    .iter()
-                    .map(|t| format!("<span class=\"tag\">{}</span>", html_escape(t)))
-                    .collect::<Vec<_>>()
-                    .join(" ")
+                tag_parts.join(" ")
             };
             let _ = writeln!(
                 asset_rows,

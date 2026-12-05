@@ -17,7 +17,7 @@ use chrono::{DateTime, Duration, Utc};
 use crate::app::finding::{Finding, FindingCategory, FindingSeverity};
 use crate::app::probe::{DnsObservation, HttpErrorKind, HttpObservation};
 use crate::domain::normalize::normalize_fqdn;
-use crate::org::DomainRegistrationRecord;
+use crate::domain::DomainRegistrationRecord;
 
 /// Cloud and SaaS CNAME suffixes commonly susceptible to dangling-DNS
 /// subdomain takeover when unclaimed.

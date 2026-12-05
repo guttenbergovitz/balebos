@@ -8,7 +8,6 @@ pub mod export;
 pub mod finding;
 pub mod inventory;
 pub mod migrate;
-pub mod org;
 pub mod probe;
 pub mod relationships;
 pub mod risk;
