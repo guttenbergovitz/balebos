@@ -31,6 +31,8 @@ pub enum Command {
     },
     Drift {
         within_hours: u64,
+        format: ReportFormat,
+        fail_on_drift: bool,
     },
     Migrate {
         from: Option<String>,
@@ -396,7 +398,18 @@ pub fn parse_command() -> Option<Command> {
             let within_hours = find_flag_value(args.as_slice(), "--within")
                 .and_then(|value| value.parse().ok())
                 .unwrap_or(24);
-            Some(Command::Drift { within_hours })
+            let format = match find_flag_value(args.as_slice(), "--format").as_deref() {
+                None | Some("text" | "txt") => ReportFormat::Text,
+                Some("markdown" | "md") => ReportFormat::Markdown,
+                Some("json") => ReportFormat::Json,
+                _ => return None,
+            };
+            let fail_on_drift = args.iter().any(|a| a == "--fail-on-drift");
+            Some(Command::Drift {
+                within_hours,
+                format,
+                fail_on_drift,
+            })
         }
         "related" => {
             let target = args.get(2)?.clone();

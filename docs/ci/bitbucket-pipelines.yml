@@ -1,0 +1,65 @@
+# Scheduled Balebos infrastructure discovery, drift detection and HTML reporting
+# for Bitbucket Pipelines.
+#
+# Prerequisites:
+#   1. Commit a `domains.txt` file (one root domain per line) in your ops repo.
+#   2. Build and push the Balebos image (from this repo's Dockerfile) to your
+#      container registry, and set `BALEBOS_IMAGE` or replace the image name below.
+#   3. Configure a Bitbucket Pipeline schedule (e.g. daily at 04:00 UTC) targeting
+#      the `balebos-scheduled-scan` custom pipeline.
+#   4. Optional: set `ALERT_WEBHOOK_URL` as a secured repository variable to post
+#      a Markdown summary to Slack/Teams/Mattermost only when drift or High/Critical
+#      findings occur.
+
+image: balebos:latest
+
+definitions:
+  caches:
+    balebos-data: data
+
+pipelines:
+  custom:
+    balebos-scheduled-scan:
+      - step:
+          name: Balebos infrastructure scan, drift and hygiene gate
+          caches:
+            - balebos-data
+          script:
+            - mkdir -p data artefacts
+            - balebos --data-dir data doctor
+            - balebos --data-dir data batch domains.txt
+            # Optional: reconcile against a first-party DNS zone export if present
+            - |
+              if [ -f zone.db ]; then
+                balebos --data-dir data import zone --format bind --input zone.db --json > artefacts/zone-reconciliation.json
+              fi
+            # Generate self-contained executive HTML report (zero external dependencies)
+            - balebos --data-dir data report --format html --within 168 -o artefacts/balebos-report.html
+            # Capture Markdown drift report and evaluate material drift (exit 21)
+            - |
+              set +e
+              balebos --data-dir data drift --within 24 --format markdown --fail-on-drift > artefacts/drift.md
+              DRIFT_EXIT=$?
+              balebos --data-dir data finding run --fail-on high > artefacts/findings.txt
+              FINDING_EXIT=$?
+              set -e
+
+              cat artefacts/drift.md
+              cat artefacts/findings.txt
+
+              if [ -n "${ALERT_WEBHOOK_URL:-}" ] && { [ "$DRIFT_EXIT" -ne 0 ] || [ "$FINDING_EXIT" -ne 0 ]; }; then
+                PAYLOAD=$(jq -Rs '{text: .}' artefacts/drift.md)
+                curl -fsS -X POST -H 'Content-Type: application/json' -d "$PAYLOAD" "$ALERT_WEBHOOK_URL" || true
+              fi
+
+              if [ "$FINDING_EXIT" -ne 0 ]; then
+                exit "$FINDING_EXIT"
+              fi
+              if [ "$DRIFT_EXIT" -ne 0 ]; then
+                exit "$DRIFT_EXIT"
+              fi
+          artifacts:
+            - artefacts/balebos-report.html
+            - artefacts/drift.md
+            - artefacts/findings.txt
+            - artefacts/zone-reconciliation.json

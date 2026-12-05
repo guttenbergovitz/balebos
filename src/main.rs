@@ -166,8 +166,14 @@ fn main() {
             target,
             allow_internal,
         } => handlers::probe::cmd_probe(kind, &target, &storage, allow_internal),
-        Command::Drift { within_hours } => {
-            if let Err(e) = handlers::drift::cmd_drift(within_hours, &storage) {
+        Command::Drift {
+            within_hours,
+            format,
+            fail_on_drift,
+        } => {
+            if let Err(e) =
+                handlers::drift::cmd_drift(within_hours, format, fail_on_drift, &storage)
+            {
                 eprintln!("Drift report failed: {e}");
                 process::exit(EXIT_STORAGE_ERROR);
             }
