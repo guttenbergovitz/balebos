@@ -22,7 +22,7 @@ Code-verified inventory of what Balebos measures, calculates, infers and plans (
 | Capability | Location | Input / Output | CLI / TUI | Test Coverage |
 |---|---|---|---|---|
 | Domain & FQDN normalisation | `src/domain/normalize.rs` | Raw host → `normalize_fqdn` (preserves `www.`) / `registrable_domain` (eTLD+1) | Both | Unit tests |
-| SQLite operational store | `src/storage/sqlite.rs` | Append-only `records`, `quarantine`, `archive_state` | Both | Unit tests |
+| SQLite operational store | `src/storage/sqlite.rs` | Append-only `records`, `quarantine`, `archive_state`, indexed `read_records_by_types` & `record_counts` | Both | Unit tests |
 | Sealed Parquet evidence archive | `src/storage/archive.rs` (`--features parquet-archive`) | Deterministic segments + SHA-256 manifests | CLI | Unit & crash-recovery tests |
 | Snapshot assembly & scan coverage | `src/app/snapshot.rs`, `src/domain/coverage.rs` | `Records` → `SnapshotView` + `ScanReport` | Both | Unit tests |
 | Asset drift detection | `src/drift.rs`, `src/app/drift.rs` | Baseline vs current → `DriftFinding` + `DriftEvidence` | Both | Unit tests |
@@ -36,7 +36,9 @@ Code-verified inventory of what Balebos measures, calculates, infers and plans (
 | Local environment diagnostics | `src/app/doctor.rs`, `src/cli/handlers/doctor.rs` | External binaries + SQLite health → `DoctorReport` (human / `--json`) | CLI (`balebos doctor`) + MCP | Unit tests |
 | Local read-only MCP server | `src/mcp/mod.rs` (ADR 0032) | JSON-RPC 2.0 over stdio → 9 read-only tools + 3 JSON resources | CLI (`balebos mcp`) | Protocol round-trip tests |
 | Self-contained executive reports | `src/app/html_report.rs` | `Records` → single-file HTML5 (XSS-escaped, offline), Markdown, JSON | CLI (`balebos report --format html\|markdown\|json`) | Unit tests |
-| First-party DNS zone reconciliation | `src/app/zone_import.rs` | BIND / Cloudflare / Route 53 exports vs `Records` → Shadow IT, dead, mismatch, unprobed | CLI (`balebos import zone`) | Unit tests |
+| First-party DNS & Terraform reconciliation | `src/app/zone_import.rs` | BIND / Cloudflare / Route 53 / Terraform `tfstate` exports vs `Records` → Shadow IT, dead, mismatch, unprobed | CLI (`balebos import zone\|terraform`) | Unit tests |
+| Versioned target export contract | `src/app/export.rs` (ADR 0010) | `Records` → `schema_version = "1.0"` JSONL or plain live URLs for downstream tools | CLI (`balebos export targets`) | Unit tests |
+| Lightweight local asset metadata | `src/domain/metadata.rs` (ADR 0008) | Append-only per-asset `owner`, `note`, `importance` (`1..=5`) | CLI (`balebos asset owner\|note\|importance\|meta`), TUI, HTML, Export, MCP | Unit tests |
 | CI/CD drift & hygiene gates | `src/cli/handlers/drift.rs`, `docs/ci/` | `--fail-on-drift`, `--fail-on <severity>`, Bitbucket Pipelines & GitLab CI templates | CLI + CI templates | Unit tests |
 | Data management | `src/cli/handlers/data.rs` | `--data-dir <dir>`, `balebos data info\|backup\|reset [--dry-run] [--backup]` | CLI | Unit / CLI |
 
