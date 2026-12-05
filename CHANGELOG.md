@@ -7,8 +7,68 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-alpha.2] - 2026-12-05
+
+Pre-release advancing Balebos 2.0 with a local-first read-only MCP stdio
+server, environment diagnostics, DNS/TLS/domain expiry hygiene checks, CI
+severity gating, hardened Rust toolchain/supply-chain enforcement, and the
+complete SQLite-default operational cutover.
+
+### Added
+
+- Local-first read-only MCP server over stdio (`balebos mcp`, ADR 0032):
+  speaks newline-delimited JSON-RPC 2.0 (`2024-11-05`) with zero additional
+  dependencies or network listeners. Exposes 9 read-only tools
+  (`balebos_summary`, `balebos_inventory_list`, `balebos_asset_show`,
+  `balebos_findings_list`, `balebos_drift_report`, `balebos_related`,
+  `balebos_explain`, `balebos_services_list`, `balebos_doctor`) and 3 JSON
+  resources (`balebos://summary`, `balebos://findings/open`,
+  `balebos://drift/latest`), preserving scan completeness, quarantine counts
+  and uncertainty metadata.
+- Environment diagnostics (`balebos doctor [--json]` and `task doctor`):
+  verifies required and optional external scanner binaries (`subfinder`,
+  `dnsx`, `httpx`, `rdap`, `asnmap`, `curl`) using bounded execution, reports
+  SQLite operational store health and quarantine counts, and exits non-zero
+  when required tools fail or are missing.
+- Deterministic DNS, TLS and domain registration hygiene checks
+  (`src/app/hygiene.rs`):
+  - `dangling_cname_candidate` (`High`) for CNAME records targeting
+    takeover-prone cloud/SaaS suffixes with unresolved A/AAAA or unclaimed
+    HTTP 404/410 signals (explicitly marked as requiring active verification).
+  - `missing_spf` (`Medium`) on MX-bearing domains without observed `v=spf1`
+    TXT records; `missing_dmarc` (`Medium`) and `dmarc_policy_none` (`Low`)
+    only when `_dmarc.<domain>` was actually observed.
+  - `tls_cert_expired` (`Critical`) / `tls_cert_expiring_soon` (`High` ≤14d,
+    `Medium` ≤30d) with automatic resolution once renewed, and
+    `domain_expired` (`Critical`) / `domain_expiring_soon` (`High` ≤30d,
+    `Medium` ≤60d).
+- CI severity exit-code gate: `balebos finding run --fail-on <severity>`
+  (evaluating all open findings) and `balebos finding list --fail-on
+  <severity>` return `EXIT_CRITICAL_ISSUES` (20) for `High`/`Critical`,
+  `EXIT_WARNING_ISSUES` (21) for lower matching severities, or `0`.
+- Toolchain and supply-chain hardening:
+  - Enforced `[lints.rust]` (`unsafe_code = "deny"`) and `[lints.clippy]`
+    (`unwrap_used`, `expect_used`, `panic`, `todo`, `unimplemented`,
+    `dbg_macro`, `clone_on_ref_ptr`, `redundant_clone`, `rc_buffer`,
+    `or_fun_call`), explicit `rust-version = "1.100"`, and `[profile.release]`
+    (`lto = "thin"`, `strip = "symbols"`) in `Cargo.toml`.
+  - Added `deny.toml` (`cargo-deny`) and expanded `Taskfile.yml` (`deny`,
+    `machete`, `audit`, `nextest`, `lint:archive`, `test:archive`,
+    `check:all`, `doctor`, `mcp`) and CI (`Swatinem/rust-cache@v2`,
+    `supply-chain`, `security-audit`, `stable-canary`).
+
+### Security
+
+- Updated `crossbeam-epoch` from `0.9.18` to `0.9.21` to resolve
+  `RUSTSEC-2026-0204`.
+
 ### Fixed
 
+- Removed the `storage → tui` architectural boundary leak by moving
+  `ExportFormat` from `src/tui/app/mod.rs` to `src/storage/mod.rs`.
+- Eliminated production `.unwrap()`/`.expect()` calls, redundant clones, and
+  repeated regex recompilation in `src/app/discovery.rs` and
+  `src/app/references.rs` (migrated to `LazyLock<Regex>`).
 - Archive crash recovery (review P0): segment identity is now
   deterministic (derived from the selection boundary, not random), so a
   crash after publication but before the SQLite state update is recovered
