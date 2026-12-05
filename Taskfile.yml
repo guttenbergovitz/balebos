@@ -101,6 +101,11 @@ tasks:
     cmds:
       - cargo run --quiet --locked -- doctor
 
+  mcp:
+    desc: Run the read-only local MCP server over stdio
+    cmds:
+      - cargo run --quiet --locked -- mcp
+
   docker:build:
     desc: Build the production Docker image
     cmds:

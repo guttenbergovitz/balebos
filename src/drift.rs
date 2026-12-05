@@ -81,7 +81,7 @@ pub struct SnapshotView {
 }
 
 /// A classified difference with human-readable evidence.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DriftFinding {
     pub asset: String,
     pub class: DriftClass,
