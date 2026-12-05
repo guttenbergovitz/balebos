@@ -9,14 +9,22 @@ client, dig, asnmap. Tests do not require network access or these tools.
 Canonical commands (see `Taskfile.yml`):
 
 ```text
-task fmt        # cargo fmt --all
-task fmt:check  # formatting gate
-task lint       # clippy --all-targets --locked -- -D warnings
-task test       # cargo test --locked
-task doc        # rustdoc with warnings as errors
-task check      # fmt:check + lint + doc + test (the full local gate)
-task build      # cargo build
-task smoke      # fixture-based smoke test (no network)
+task fmt          # cargo fmt --all
+task fmt:check    # formatting gate
+task lint         # clippy --all-targets --locked -- -D warnings
+task lint:archive # clippy with --features parquet-archive
+task test         # cargo test --all-targets --locked
+task test:archive # cargo test with --features parquet-archive
+task nextest      # cargo nextest run --all-targets --locked
+task doc          # rustdoc with warnings as errors
+task deny         # cargo deny check (advisories, licences, bans, sources)
+task machete      # cargo machete (unused dependencies)
+task doctor       # local scanner binary and SQLite store diagnostics
+task mcp          # local read-only MCP server over stdio
+task check        # fmt:check + lint + doc + test (the full local gate)
+task check:all    # check + archive feature checks + release build
+task build        # cargo build
+task smoke        # fixture-based smoke test (no network)
 ```
 
 Every commit must pass `task check`. CI runs the same gate
@@ -32,8 +40,10 @@ RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --locked
 cargo test --locked
 ```
 
-Strict Clippy configuration lives in `clippy.toml` (no unwrap/expect/panic outside
-tests). Formatting configuration lives in `rustfmt.toml`.
+Strict compiler and Clippy lints are enforced in `Cargo.toml` (`[lints.rust]`
+and `[lints.clippy]`, with test allowances in `clippy.toml`). Dependency policy
+is enforced by `deny.toml` (`cargo deny check`). Formatting configuration lives
+in `rustfmt.toml`.
 
 ## Release procedure
 
@@ -51,10 +61,11 @@ skill (`.agents/skills/balebos-release-check/`). In short:
 
 Operator data lives under `data/` (gitignored). Current-state layout:
 
-- `data/balebos.db` — SQLite operational store (target default; opt in
-  with `BALEBOS_STORAGE=sqlite`).
-- `data/parquet/` — legacy 1.x Parquet store (default until migration is
-  exercised; `balebos migrate` imports it and renames the directory).
+- `data/balebos.db` — SQLite operational store (default operational engine,
+  ADR 0012).
+- `data/parquet/` — legacy 1.x Parquet store (imported losslessly via
+  `balebos migrate` in `--features parquet-archive` builds, then renamed for
+  rollback).
 - `data/archive/` — sealed evidence segments and manifests (written by
   `balebos archive build` in `parquet-archive` builds).
 
