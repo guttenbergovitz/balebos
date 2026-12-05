@@ -7,6 +7,56 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0-beta.1] - 2026-12-06
+
+First beta pre-release of Balebos 2.0: retires the legacy 1.x `org` governance
+hierarchy in favour of lightweight local asset metadata, adds Terraform state
+import and versioned JSONL target exports (ADR 0010), introduces indexed SQLite
+queries for hot paths, and adopts the MIT licence.
+
+### Added
+
+- Terraform state import (`balebos import terraform --input terraform.tfstate
+  [--origin <domain>] [--save] [--json]` and `balebos import zone --format
+  terraform`, `src/app/zone_import.rs`): extracts declared DNS records and CDN
+  aliases across `aws_route53_record`, `cloudflare_record` /
+  `cloudflare_dns_record`, `google_dns_record_set`, `azurerm_dns_*_record`,
+  `digitalocean_record`, `hetznerdns_record`, `dns_cname_record`, and
+  `aws_cloudfront_distribution` for declared-vs-observed reconciliation.
+- Versioned machine-readable target export contract (`balebos export targets
+  --format jsonl|urls [--live-only] [-o <path>]`, ADR 0010,
+  `src/app/export.rs`): emits `schema_version = "1.0"` JSONL with scan
+  completeness, quarantine counts, live URLs, technologies, TLS expiry, DNS,
+  hosting, local metadata and open findings — or plain live URLs for piping
+  into downstream tools such as NetzZwergenWacht.
+- Lightweight local asset metadata (`src/domain/metadata.rs`, ADR 0008):
+  `balebos asset owner set`, `balebos asset note set`, `balebos asset
+  importance set <1-5>`, and `balebos asset meta show`, surfaced across TUI
+  asset details, HTML/Markdown/JSON reports, JSONL exports, risk scoring and
+  `balebos_asset_show` in MCP.
+- MIT `LICENSE` and `license = "MIT"` / `repository` metadata in `Cargo.toml`.
+
+### Changed
+
+- Indexed SQLite queries on hot paths (`StorageEngine::read_records_by_types`
+  and `StorageEngine::record_counts`): `balebos doctor`, `balebos finding
+  list`, and focused MCP tools (`balebos_inventory_list`,
+  `balebos_findings_list`, `balebos_services_list`) query via `idx_records_type`
+  instead of deserialising the entire `records` table.
+- Moved authoritative RDAP/WHOIS registration types (`DomainRegistrationRecord`,
+  `DomainRegistration`, `DomainContact`) into `src/domain/registration.rs`
+  while preserving the `org_domain_registration` storage discriminator for
+  lossless compatibility with existing SQLite databases.
+
+### Removed
+
+- Retired the 1.x `org` governance subsystem (`Brand → Company → Project →
+  Person`, role/contractor assignments, `balebos org *` CLI commands, unused
+  TUI org/projects tabs and workflows, and the `isocountry` dependency —
+  removing ~5,000 lines and the duplicate `thiserror 1.0` crate; ADR 0008).
+  Legacy `org_*` records in pre-existing databases are preserved verbatim in
+  quarantine / `Records::skipped` without silent data loss.
+
 ## [2.0.0-alpha.3] - 2026-12-05
 
 Pre-release adding self-contained executive HTML/Markdown/JSON reporting,
