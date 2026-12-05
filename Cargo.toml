@@ -2,6 +2,8 @@
 name = "balebos"
 version = "2.0.0-alpha.1"
 edition = "2021"
+rust-version = "1.100"
+publish = false
 description = "System control layer that keeps infrastructure in a known, observable state"
 
 [dependencies]
@@ -30,3 +32,23 @@ parquet-archive = ["dep:parquet", "dep:arrow-array", "dep:arrow-schema", "dep:sh
 
 [target."cfg(unix)".dependencies]
 nix = { version = "0.32.0", features = ["process", "signal"] }
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+[lints.rust]
+unsafe_code = "deny"
+
+[lints.clippy]
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+clone_on_ref_ptr = "deny"
+# Allocation hygiene: a clone must be a deliberate ownership transfer, never a borrow-checker workaround.
+redundant_clone = "warn"
+rc_buffer = "warn"
+or_fun_call = "warn"

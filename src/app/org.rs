@@ -16,7 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 fn generate_id() -> u128 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
-        .expect("Time went backwards")
+        .unwrap_or_default()
         .as_nanos()
 }
 

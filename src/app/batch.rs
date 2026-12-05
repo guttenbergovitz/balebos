@@ -186,7 +186,7 @@ pub fn batch_process(
                     denial
                 );
                 coverage_outcomes.push(crate::domain::coverage::TargetCoverageRecord {
-                    target: domain.clone(),
+                    target: domain,
                     coverage: crate::domain::coverage::TargetCoverage::Skipped,
                 });
                 continue;
@@ -200,7 +200,7 @@ pub fn batch_process(
             );
             stats.domains_failed += 1;
             coverage_outcomes.push(crate::domain::coverage::TargetCoverageRecord {
-                target: domain.clone(),
+                target: domain,
                 coverage: crate::domain::coverage::TargetCoverage::Failed { error: err },
             });
         } else if let Some(item) = item_opt {
@@ -215,7 +215,7 @@ pub fn batch_process(
             println!("  ✓ [{}/{}] {} {}", idx + 1, domains.len(), domain, status);
             stats.domains_added += 1;
             coverage_outcomes.push(crate::domain::coverage::TargetCoverageRecord {
-                target: domain.clone(),
+                target: domain,
                 coverage: crate::domain::coverage::TargetCoverage::Observed,
             });
             new_items.push(item);
@@ -225,7 +225,7 @@ pub fn batch_process(
         } else {
             // Deliberately not inspected: ignore pattern or junk asset.
             coverage_outcomes.push(crate::domain::coverage::TargetCoverageRecord {
-                target: domain.clone(),
+                target: domain,
                 coverage: crate::domain::coverage::TargetCoverage::Skipped,
             });
         }
@@ -279,7 +279,7 @@ pub fn batch_process(
         .enumerate()
         .filter_map(|(group_idx, group_domains)| {
             let group_num = group_idx + 1;
-            let scope_excluded = scope_excluded.clone();
+            let scope_excluded = std::sync::Arc::clone(&scope_excluded);
 
             // Log group start
             println!(
@@ -332,7 +332,7 @@ pub fn batch_process(
             let junk_candidates = probe::detect_junk_candidates(&subdomains, &valid_domains);
 
             // Build targets: domains + subdomains
-            let mut targets = valid_domains.clone();
+            let mut targets = valid_domains;
             for sub in &subdomains {
                 if !crate::ignore::is_ignored(sub, ignore_patterns)
                     && !crate::ignore::is_junk(sub, &junk_assets)
@@ -566,7 +566,7 @@ pub fn batch_process(
     // Persist scan coverage (ADR 0005): what was planned, what happened.
     // Failed coverage is recorded as failed — it never implies disappearance.
     let report = crate::domain::coverage::ScanReport::start(started_at).finish(
-        domains.clone(),
+        domains,
         coverage_outcomes,
         chrono::Utc::now(),
     );

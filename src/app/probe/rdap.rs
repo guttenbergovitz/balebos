@@ -161,7 +161,7 @@ fn process_entities(entities: &[RdapEntity], record: &mut DomainRegistrationReco
                 record.admin = contact.clone();
             }
             if roles.iter().any(|r| r == "technical") && record.tech.is_none() {
-                record.tech = contact.clone();
+                record.tech = contact;
             }
         }
 

@@ -84,7 +84,9 @@ pub fn validate_domain(domain: &str) -> Result<(), String> {
         }
     }
 
-    let tld = labels.last().unwrap();
+    let Some(tld) = labels.last() else {
+        return Err(format!("'{}' has no TLD (missing dot)", host));
+    };
     if tld.len() < 2 {
         return Err(format!("TLD '{}' is too short", tld));
     }
