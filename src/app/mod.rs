@@ -5,6 +5,7 @@ pub mod diff;
 pub mod discovery;
 pub mod doctor;
 pub mod drift;
+pub mod export;
 pub mod external_services;
 pub mod finding;
 pub mod html_report;

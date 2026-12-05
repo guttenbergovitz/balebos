@@ -385,6 +385,17 @@ fn main() {
             json,
             &storage,
         ),
+        Command::ExportTargets {
+            format,
+            live_only,
+            output,
+        } => handlers::export::cmd_export_targets(
+            &format,
+            live_only,
+            output.as_deref(),
+            &storage,
+            &ignore_patterns,
+        ),
     }
 
     // Flush buffered records before exit.

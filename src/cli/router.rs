@@ -131,6 +131,11 @@ pub enum Command {
         save: bool,
         json: bool,
     },
+    ExportTargets {
+        format: String,
+        live_only: bool,
+        output: Option<String>,
+    },
 }
 
 pub enum ReportFormat {
@@ -448,6 +453,18 @@ pub fn parse_command() -> Option<Command> {
             Some(Command::Doctor { json })
         }
         "mcp" => Some(Command::Mcp),
+        "export" if args.get(2).is_some_and(|a| a == "targets") => {
+            let format =
+                find_flag_value(args.as_slice(), "--format").unwrap_or_else(|| "jsonl".to_string());
+            let live_only = args.iter().any(|a| a == "--live-only");
+            let output = find_flag_value(args.as_slice(), "--output")
+                .or_else(|| find_flag_value(args.as_slice(), "-o"));
+            Some(Command::ExportTargets {
+                format,
+                live_only,
+                output,
+            })
+        }
         "import" if args.get(2).is_some_and(|a| a == "terraform") => {
             let input_file = find_flag_value(args.as_slice(), "--input")?;
             let origin = find_flag_value(args.as_slice(), "--origin");

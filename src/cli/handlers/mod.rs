@@ -4,6 +4,7 @@ pub mod check;
 pub mod data;
 pub mod doctor;
 pub mod drift;
+pub mod export;
 pub mod finding;
 pub mod inventory;
 pub mod migrate;
