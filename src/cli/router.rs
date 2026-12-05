@@ -114,6 +114,10 @@ pub enum Command {
         dry_run: bool,
         backup: bool,
     },
+    Doctor {
+        json: bool,
+    },
+    Mcp,
 }
 
 pub enum ProbeKind {
@@ -199,10 +203,13 @@ pub enum TagCommand {
 
 /// Finding management commands.
 pub enum FindingCommand {
-    Run,
+    Run {
+        fail_on: Option<FindingSeverityFilter>,
+    },
     List {
         status: Option<FindingStatus>,
         severity: Option<FindingSeverityFilter>,
+        fail_on: Option<FindingSeverityFilter>,
     },
     Show {
         id: String,
@@ -368,6 +375,11 @@ pub fn parse_command() -> Option<Command> {
             })
         }
         "sources" if args.get(2).is_some_and(|a| a == "status") => Some(Command::SourcesStatus),
+        "doctor" => {
+            let json = args.iter().any(|a| a == "--json");
+            Some(Command::Doctor { json })
+        }
+        "mcp" => Some(Command::Mcp),
         "discovery" if args.get(2).is_some_and(|a| a == "report") => {
             let json = args.iter().any(|a| a == "--json");
             Some(Command::DiscoveryReport { json })
@@ -636,14 +648,40 @@ fn parse_tag_command(args: &[String]) -> Option<Command> {
     }
 }
 
+fn parse_severity_filter(raw: &str) -> Option<FindingSeverityFilter> {
+    match raw {
+        "info" => Some(FindingSeverityFilter::Info),
+        "low" => Some(FindingSeverityFilter::Low),
+        "medium" => Some(FindingSeverityFilter::Medium),
+        "high" => Some(FindingSeverityFilter::High),
+        "critical" => Some(FindingSeverityFilter::Critical),
+        _ => None,
+    }
+}
+
 fn parse_finding_command(args: &[String]) -> Option<Command> {
     let action = args.get(2)?;
 
     match action.as_str() {
-        "run" => Some(Command::Finding(FindingCommand::Run)),
+        "run" => {
+            let mut fail_on = None;
+            let mut i = 3;
+            while i < args.len() {
+                match args[i].as_str() {
+                    "--fail-on" => {
+                        i += 1;
+                        fail_on = Some(parse_severity_filter(args.get(i)?.as_str())?);
+                    }
+                    _ => return None,
+                }
+                i += 1;
+            }
+            Some(Command::Finding(FindingCommand::Run { fail_on }))
+        }
         "list" => {
             let mut status = None;
             let mut severity = None;
+            let mut fail_on = None;
 
             let mut i = 3;
             while i < args.len() {
@@ -661,23 +699,22 @@ fn parse_finding_command(args: &[String]) -> Option<Command> {
                     }
                     "--severity" | "-l" => {
                         i += 1;
-                        if i < args.len() {
-                            severity = match args[i].as_str() {
-                                "info" => Some(FindingSeverityFilter::Info),
-                                "low" => Some(FindingSeverityFilter::Low),
-                                "medium" => Some(FindingSeverityFilter::Medium),
-                                "high" => Some(FindingSeverityFilter::High),
-                                "critical" => Some(FindingSeverityFilter::Critical),
-                                _ => return None,
-                            };
-                        }
+                        severity = Some(parse_severity_filter(args.get(i)?.as_str())?);
+                    }
+                    "--fail-on" => {
+                        i += 1;
+                        fail_on = Some(parse_severity_filter(args.get(i)?.as_str())?);
                     }
                     _ => return None,
                 }
                 i += 1;
             }
 
-            Some(Command::Finding(FindingCommand::List { status, severity }))
+            Some(Command::Finding(FindingCommand::List {
+                status,
+                severity,
+                fail_on,
+            }))
         }
         "show" => {
             let id = args.get(3)?.clone();

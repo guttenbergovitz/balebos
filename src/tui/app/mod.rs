@@ -139,46 +139,8 @@ pub enum InputMode {
     Help,             // Contextual help modal (?)
 }
 
-/// Supported export formats
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ExportFormat {
-    Json,
-    Csv,
-    Parquet,
-}
-
-impl ExportFormat {
-    pub fn all() -> &'static [ExportFormat] {
-        &[ExportFormat::Json, ExportFormat::Csv, ExportFormat::Parquet]
-    }
-
-    pub fn title(&self) -> &'static str {
-        match self {
-            ExportFormat::Json => "JSON",
-            ExportFormat::Csv => "CSV",
-            ExportFormat::Parquet => "Parquet",
-        }
-    }
-
-    pub fn extension(&self) -> &'static str {
-        match self {
-            ExportFormat::Json => "json",
-            ExportFormat::Csv => "csv",
-            ExportFormat::Parquet => "parquet",
-        }
-    }
-
-    pub fn from_extension(ext: &str) -> Option<Self> {
-        match ext.to_lowercase().as_str() {
-            "json" => Some(ExportFormat::Json),
-            "csv" => Some(ExportFormat::Csv),
-            "parquet" => Some(ExportFormat::Parquet),
-            _ => None,
-        }
-    }
-}
-
-// Re-export workflow step types for convenience
+// Re-export storage export format and workflow step types for convenience
+pub use crate::storage::ExportFormat;
 pub use crate::tui::workflows::{ContractorAssignStep, RoleAssignStep};
 
 /// Detailed scan state for TUI status bar and Runs view.

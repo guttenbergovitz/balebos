@@ -54,11 +54,14 @@ fn is_in_scope(host: &str, approved_scope: &[String]) -> bool {
 /// Redact query-string credential tokens (`?token=...`, `?key=...`, etc.) so
 /// extracted evidence never persists secrets unnecessarily.
 pub fn redact_url_secrets(raw_url: &str) -> String {
-    let secret_re = Regex::new(
-        r"(?i)([?&](?:token|key|api_key|apikey|secret|password|auth|access_token|signature)=)[^&\s]+",
-    )
-    .expect("valid secret redaction regex");
-    secret_re
+    static SECRET_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        #[allow(clippy::expect_used)]
+        Regex::new(
+            r"(?i)([?&](?:token|key|api_key|apikey|secret|password|auth|access_token|signature)=)[^&\s]+",
+        )
+        .expect("valid secret redaction regex")
+    });
+    SECRET_RE
         .replace_all(raw_url, "${1}[REDACTED]")
         .into_owned()
 }
@@ -166,13 +169,15 @@ pub fn extract_js_references(
         js_content
     };
     let origin = normalize_fqdn(origin_asset);
-    let url_re =
-        Regex::new(r#"(?i)(?:https?|wss?)://[a-z0-9.\-_/:%?=&+#~]+"#).expect("valid JS URL regex");
+    static URL_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        #[allow(clippy::expect_used)]
+        Regex::new(r#"(?i)(?:https?|wss?)://[a-z0-9.\-_/:%?=&+#~]+"#).expect("valid JS URL regex")
+    });
 
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
 
-    for m in url_re.find_iter(bounded).take(MAX_MATCHES_PER_ASSET) {
+    for m in URL_RE.find_iter(bounded).take(MAX_MATCHES_PER_ASSET) {
         let raw_url = m.as_str().trim_end_matches(['"', '\'', '`', ',', ';', ')']);
         let safe_url = redact_url_secrets(raw_url);
         let Some(host) = host_from_url(&safe_url) else {
@@ -673,12 +678,15 @@ pub fn parse_public_repo_references(
         content
     };
     let origin = normalize_fqdn(origin_asset);
-    let url_re = Regex::new(r#"(?i)(?:https?|wss?|s3)://[a-z0-9.\-_/:%?=&+#~]+"#)
-        .expect("valid repo URL regex");
+    static URL_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        #[allow(clippy::expect_used)]
+        Regex::new(r#"(?i)(?:https?|wss?|s3)://[a-z0-9.\-_/:%?=&+#~]+"#)
+            .expect("valid repo URL regex")
+    });
 
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for m in url_re.find_iter(bounded).take(MAX_MATCHES_PER_ASSET) {
+    for m in URL_RE.find_iter(bounded).take(MAX_MATCHES_PER_ASSET) {
         let raw_url = m.as_str().trim_end_matches(['"', '\'', '`', ',', ';', ')']);
         let safe_url = redact_url_secrets(raw_url);
         let dev_hint =

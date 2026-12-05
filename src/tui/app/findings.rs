@@ -81,10 +81,10 @@ impl App {
         self.set_status("Running findings scan...".to_string());
 
         // Run checks in background thread
-        let storage = self.storage.clone();
+        let storage = std::sync::Arc::clone(&self.storage);
         let ignore_patterns = self.ignore_patterns.clone();
-        let is_scanning = self.is_scanning.clone();
-        let scan_status = self.scan_status.clone();
+        let is_scanning = std::sync::Arc::clone(&self.is_scanning);
+        let scan_status = std::sync::Arc::clone(&self.scan_status);
 
         std::thread::spawn(move || {
             {

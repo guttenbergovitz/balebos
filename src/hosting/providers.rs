@@ -120,6 +120,8 @@ impl ProviderKnowledgeBase {
     /// Load the provider knowledge base from embedded JSON.
     pub fn load() -> Self {
         let json = include_str!("providers.json");
+        // Compile-time embedded knowledge base validated by unit tests.
+        #[allow(clippy::expect_used)]
         let file: ProvidersFile =
             serde_json::from_str(json).expect("Failed to parse providers.json");
 

@@ -32,7 +32,9 @@ Code-verified inventory of what Balebos measures, calculates, infers and plans (
 | Relationship projection & queries | `src/domain/relationship.rs`, `src/app/relationships.rs` | `Records` → `ObservedRelationship`, `related`, `explain`, `history` | CLI + TUI (`AssetDetails`) | Unit & E2E tests |
 | Controlled pivot discovery | `src/app/pivot.rs` | Seed + `Records` + `PivotConfig` → `PivotCandidate` | CLI | Unit tests |
 | Discovery effectiveness metrics | `src/app/metrics.rs`, `src/app/service_benchmarks.rs` | `Records` + `PivotReport` + `ServiceObservation` + `ApplicationReferenceObservation` → `DiscoveryMetricsReport` | CLI | 14-scenario + 22-scenario benchmarks + E2E test |
-| Findings & risk assessment | `src/app/check.rs`, `src/app/risk.rs`, `src/app/finding.rs` | `Records` → `Finding` + `RiskScore` | Both | Unit tests |
+| Findings, DNS/expiry hygiene & CI gating | `src/app/check.rs`, `src/app/hygiene.rs`, `src/app/risk.rs`, `src/app/finding.rs` | `Records` → `Finding` (dangling CNAME candidates, SPF/DMARC on observed records, TLS & domain expiry) + `--fail-on <severity>` exit codes | Both | Unit tests |
+| Local environment diagnostics | `src/app/doctor.rs`, `src/cli/handlers/doctor.rs` | External binaries + SQLite health → `DoctorReport` (human / `--json`) | CLI (`balebos doctor`) + MCP | Unit tests |
+| Local read-only MCP server | `src/mcp/mod.rs` (ADR 0032) | JSON-RPC 2.0 over stdio → 9 read-only tools + 3 JSON resources | CLI (`balebos mcp`) | Protocol round-trip tests |
 | Data management | `src/cli/handlers/data.rs` | `--data-dir <dir>`, `balebos data info\|backup\|reset [--dry-run] [--backup]` | CLI | Unit / CLI |
 
 ## C. Data Enrichment Providers

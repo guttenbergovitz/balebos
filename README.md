@@ -29,6 +29,9 @@ Balebos is designed so that system state does not depend on constant human atten
 - ingests optional external service intelligence (Censys, Shodan, `urlscan.io`, Certificate Transparency, Passive DNS) with provider timestamps and explicit uncertainty
 - extracts bounded application references from JavaScript assets, OpenAPI/Swagger specs, DNS SRV/TXT records, cloud storage URLs and public repository configs
 - provides a 5-tab interactive TUI Investigation Workbench (`Overview`, `Runs`, `Explore`, `Changes`, `Findings`)
+- exposes a local-first read-only MCP server over stdio (`balebos mcp`) for AI coding and operations clients (Claude Desktop, Cursor, Codex, Antigravity)
+- verifies local scanner binaries and SQLite store health offline via `balebos doctor [--json]`
+- checks DNS, TLS and domain registration hygiene (dangling CNAME candidates, SPF/DMARC on observed records, TLS and domain expiry) with CI `--fail-on <severity>` exit-code gating
 - persists findings with lifecycle tracking (acknowledge, resolve, auto-resolve)
 - exports an interactive static web dashboard for stakeholders
 
@@ -85,7 +88,7 @@ balebos risk report
   - [Conventions](docs/conventions.md) - Rust standards, testing, Git discipline
   - [Operations](docs/operations.md) - Quality gate, tasks, release procedure
   - [Migration to 2.0](docs/migration-v2.md) - Data, CLI and feature disposition
-  - [Architecture Decision Records](docs/adr/) - Recorded decisions (0001–0031)
+  - [Architecture Decision Records](docs/adr/) - Recorded decisions (0001–0032)
 - **Guides (1.x era, historical)**
   - [Getting Started](documentation/guides/getting-started.md) - Installation and first steps
   - [Reconnaissance Pipeline](documentation/guides/recon-pipeline.md) - How assets are discovered and probed
@@ -125,17 +128,36 @@ Balebos is built for hands-on infrastructure management. Here are the key workfl
 
 **Quick start:**
 ```bash
+balebos doctor                              # Verify external tools & SQLite store health
 balebos scan example.com                    # Add domain to inventory
 balebos probe subdomains example.com        # Discover subdomains
 balebos probe http example.com              # Check HTTP status
 balebos ui                                  # Launch interactive dashboard
 ```
 
-**Risk and findings:**
+**Risk, hygiene and CI findings gate:**
 ```bash
-balebos finding run                         # Run checks and persist findings
+balebos finding run                         # Run hygiene & operational checks and persist findings
+balebos finding run --fail-on high          # Fail CI (exit 20) if any open High/Critical finding exists
 balebos risk report                         # Show prioritised risk assessment
 balebos finding list --severity high        # List critical issues
+```
+
+**Local MCP server (read-only over stdio):**
+```bash
+balebos --data-dir ./data mcp               # Speak MCP (JSON-RPC 2.0) over stdin/stdout
+```
+
+Example MCP client configuration (`claude_desktop_config.json`, Cursor, Codex, Antigravity):
+```json
+{
+  "mcpServers": {
+    "balebos": {
+      "command": "/path/to/balebos",
+      "args": ["--data-dir", "/path/to/data", "mcp"]
+    }
+  }
+}
 ```
 
 **Infrastructure visibility:**
@@ -469,7 +491,11 @@ cargo run -- ui
 
 `Taskfile.yml` is the canonical entry point:
 - `task check` - Full quality gate (format, clippy, rustdoc, tests)
-- `task fmt` / `task lint` / `task test` / `task doc` - Individual gate steps
+- `task check:all` - Full quality gate + `parquet-archive` feature checks + release build
+- `task doctor` - Check external scanner availability and SQLite store health
+- `task mcp` - Launch the local read-only MCP server over stdio
+- `task fmt` / `task lint` / `task test` / `task nextest` / `task doc` - Individual gate steps
+- `task deny` / `task machete` / `task audit` - Supply-chain, unused dependency and advisory checks
 - `task smoke` - Offline smoke check
 - `task docker:build` etc. - Container workflows
 

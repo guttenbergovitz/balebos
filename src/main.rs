@@ -118,10 +118,15 @@ fn main() {
     // SQLite is the authoritative operational store (ADR 0012); it became
     // the default engine in Phase E after the migration path (ADR 0018)
     // shipped. Legacy Parquet data imports via `balebos migrate`.
-    let storage: Arc<dyn StorageEngine> = Arc::new(
-        balebos::storage::SqliteStorage::new(db_path.to_str().unwrap_or("data/balebos.db"))
-            .expect("Failed to initialise SQLite storage"),
-    );
+    let sqlite =
+        match balebos::storage::SqliteStorage::new(db_path.to_str().unwrap_or("data/balebos.db")) {
+            Ok(s) => s,
+            Err(e) => {
+                eprintln!("Failed to initialise SQLite storage: {e}");
+                process::exit(EXIT_STORAGE_ERROR);
+            }
+        };
+    let storage: Arc<dyn StorageEngine> = Arc::new(sqlite);
 
     let ignore_patterns = load_ignore_patterns("balebos.ignore");
 
@@ -169,7 +174,7 @@ fn main() {
                 process::exit(EXIT_STORAGE_ERROR);
             }
         }
-        Command::Ui => handlers::ui::cmd_ui(storage.clone()),
+        Command::Ui => handlers::ui::cmd_ui(Arc::clone(&storage)),
         Command::Web { output_dir } => handlers::web::cmd_web_export(&output_dir, &storage),
         Command::Org(org_cmd) => handlers::org::cmd_org(org_cmd, &storage),
         Command::Tag(tag_cmd) => handlers::tag::cmd_tag(tag_cmd, &storage),
@@ -337,6 +342,17 @@ fn main() {
             if let Err(e) = handlers::data::cmd_data_reset(&data_dir, dry_run, backup) {
                 eprintln!("Data reset failed: {e}");
                 process::exit(EXIT_STORAGE_ERROR);
+            }
+        }
+        Command::Doctor { json } => handlers::doctor::cmd_doctor(&data_dir, json, &storage),
+        Command::Mcp => {
+            let stdin = std::io::stdin();
+            let stdout = std::io::stdout();
+            if let Err(e) =
+                balebos::mcp::serve_stdio(stdin.lock(), stdout.lock(), &data_dir, &storage)
+            {
+                eprintln!("MCP server error: {e}");
+                process::exit(EXIT_GENERAL_ERROR);
             }
         }
     }

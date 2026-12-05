@@ -44,12 +44,14 @@ pub struct AutonomousDiscoverySummary {
 
 /// Extract same-scope `<script src="...">` URLs from public HTML (bounded).
 pub fn extract_script_srcs_from_html(base_url: &str, html: &str) -> Vec<String> {
-    let script_re =
-        Regex::new(r#"(?i)<script[^>]+src=["']([^"']+)["']"#).expect("valid script src regex");
+    static SCRIPT_RE: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
+        #[allow(clippy::expect_used)]
+        Regex::new(r#"(?i)<script[^>]+src=["']([^"']+)["']"#).expect("valid script src regex")
+    });
     let base_trimmed = base_url.trim_end_matches('/');
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
-    for cap in script_re.captures_iter(html) {
+    for cap in SCRIPT_RE.captures_iter(html) {
         if out.len() >= MAX_JS_ASSETS_PER_DOMAIN {
             break;
         }

@@ -502,12 +502,36 @@ pub fn run_checks_and_persist(
         })
         .collect();
 
+    let filtered_dns_observations: Vec<crate::app::probe::DnsObservation> = records
+        .dns_observations
+        .into_iter()
+        .filter(|obs| {
+            !crate::ignore::is_ignored(&obs.target, ignore_patterns)
+                && !crate::ignore::is_junk(&obs.target, &junk_assets)
+        })
+        .collect();
+
+    let filtered_registrations: Vec<crate::org::DomainRegistrationRecord> = records
+        .domain_registrations
+        .into_iter()
+        .filter(|rec| {
+            !crate::ignore::is_ignored(&rec.domain, ignore_patterns)
+                && !crate::ignore::is_junk(&rec.domain, &junk_assets)
+        })
+        .collect();
+
     // Run checks
-    let candidate_findings = run_all_checks(
+    let mut candidate_findings = run_all_checks(
         &filtered_items,
         &filtered_http_observations,
         &records.lifecycle_events,
     );
+    candidate_findings.extend(crate::app::hygiene::run_hygiene_checks(
+        &filtered_dns_observations,
+        &filtered_http_observations,
+        &filtered_registrations,
+        Utc::now(),
+    ));
 
     // Determine which check_name+target combos are already open
     let existing_keys = open_finding_keys(&records.findings, &records.finding_events);
@@ -663,6 +687,16 @@ fn auto_resolve_findings(
                     true // No observations at all
                 }
             }
+            "tls_cert_expired" | "tls_cert_expiring_soon" => {
+                if let Some(obs_list) = domain_http_obs.get(&finding.target) {
+                    let latest_obs = obs_list.iter().max_by_key(|o| o.checked_at);
+                    latest_obs.and_then(|o| o.tls.as_ref()).is_some_and(|tls| {
+                        tls.not_after.signed_duration_since(now) > chrono::Duration::days(30)
+                    })
+                } else {
+                    false
+                }
+            }
             _ => false, // Don't auto-resolve other check types
         };
 
@@ -752,12 +786,36 @@ pub fn check_inventory(
         })
         .collect();
 
+    let filtered_dns_observations: Vec<crate::app::probe::DnsObservation> = records
+        .dns_observations
+        .into_iter()
+        .filter(|obs| {
+            !crate::ignore::is_ignored(&obs.target, ignore_patterns)
+                && !crate::ignore::is_junk(&obs.target, &junk_assets)
+        })
+        .collect();
+
+    let filtered_registrations: Vec<crate::org::DomainRegistrationRecord> = records
+        .domain_registrations
+        .into_iter()
+        .filter(|rec| {
+            !crate::ignore::is_ignored(&rec.domain, ignore_patterns)
+                && !crate::ignore::is_junk(&rec.domain, &junk_assets)
+        })
+        .collect();
+
     // Run checks via Finding-based internals, then convert to Issue
-    let findings = run_all_checks(
+    let mut findings = run_all_checks(
         &filtered_items,
         &filtered_http_observations,
         &records.lifecycle_events,
     );
+    findings.extend(crate::app::hygiene::run_hygiene_checks(
+        &filtered_dns_observations,
+        &filtered_http_observations,
+        &filtered_registrations,
+        Utc::now(),
+    ));
     let issues: Vec<Issue> = findings.iter().map(Issue::from).collect();
 
     Ok(issues)

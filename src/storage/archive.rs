@@ -563,7 +563,7 @@ pub fn seal_pending(storage: &SqliteStorage, archive_base: &str) -> Result<SealR
         let file = std::fs::File::create(&segment_tmp)?;
         let mut hash_writer = HashingWriter::new(&file);
         {
-            let mut writer = ArrowWriter::try_new(&mut hash_writer, schema.clone(), None)
+            let mut writer = ArrowWriter::try_new(&mut hash_writer, Arc::clone(&schema), None)
                 .map_err(|e| storage_err(e.to_string()))?;
 
             let mut chunk_rowids: Vec<i64> = Vec::with_capacity(SEGMENT_CHUNK);
@@ -581,7 +581,7 @@ pub fn seal_pending(storage: &SqliteStorage, archive_base: &str) -> Result<SealR
                     return Ok(());
                 }
                 let batch = RecordBatch::try_new(
-                    schema.clone(),
+                    Arc::clone(&schema),
                     vec![
                         Arc::new(Int64Array::from(std::mem::take(chunk_rowids))),
                         Arc::new(StringArray::from(std::mem::take(chunk_types))),
