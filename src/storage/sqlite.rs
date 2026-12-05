@@ -508,6 +508,37 @@ impl StorageEngine for SqliteStorage {
         parse_records(known.into_iter().chain(quarantined))
     }
 
+    fn read_records_by_types(&self, record_types: &[&str]) -> Result<Records> {
+        if record_types.is_empty() {
+            return Ok(Records::default());
+        }
+        let conn = self.conn.lock().map_err(|e| {
+            BalebosError::Storage(crate::error::StorageError::Sqlite(format!(
+                "Mutex poison: {e}"
+            )))
+        })?;
+
+        let placeholders = vec!["?"; record_types.len()].join(", ");
+        let sql = format!(
+            "SELECT body FROM records WHERE record_type IN ({placeholders}) ORDER BY rowid"
+        );
+        let mut stmt = conn.prepare(&sql).map_err(sqlite_err)?;
+        let rows: Vec<String> = stmt
+            .query_map(
+                rusqlite::params_from_iter(record_types.iter().copied()),
+                |row| row.get(0),
+            )
+            .map_err(sqlite_err)?
+            .collect::<std::result::Result<_, _>>()
+            .map_err(sqlite_err)?;
+
+        parse_records(rows.into_iter())
+    }
+
+    fn record_counts(&self) -> Result<(std::collections::BTreeMap<String, usize>, usize)> {
+        self.table_counts()
+    }
+
     fn flush(&self) -> Result<()> {
         // Every write commits inside its own call; nothing buffers.
         Ok(())
@@ -778,6 +809,46 @@ mod tests {
                 "third.example.com"
             ]
         );
+
+        cleanup(&path);
+    }
+
+    #[test]
+    fn indexed_type_query_and_counts_match_persisted_records() {
+        let path = setup_test_db();
+        let storage = Arc::new(SqliteStorage::new(&path).unwrap());
+
+        storage
+            .save(&serde_json::json!({
+                "item_type": "domain",
+                "id": "d1",
+                "name": "example.com",
+                "discovered_at": "2023-01-01T00:00:00Z",
+                "source": "test"
+            }))
+            .unwrap();
+        storage
+            .save(&serde_json::json!({
+                "item_type": "finding",
+                "id": "f1",
+                "severity": "high",
+                "category": "security",
+                "check_name": "dangling_cname_candidate",
+                "target": "docs.example.com",
+                "message": "dangling",
+                "created_at": "2023-01-01T00:00:00Z"
+            }))
+            .unwrap();
+
+        let only_findings = storage.read_records_by_types(&["finding"]).unwrap();
+        assert!(only_findings.items.is_empty());
+        assert_eq!(only_findings.findings.len(), 1);
+        assert_eq!(only_findings.findings[0].id, "f1");
+
+        let (counts, quarantined) = storage.record_counts().unwrap();
+        assert_eq!(counts.get("domain").copied(), Some(1));
+        assert_eq!(counts.get("finding").copied(), Some(1));
+        assert_eq!(quarantined, 0);
 
         cleanup(&path);
     }
